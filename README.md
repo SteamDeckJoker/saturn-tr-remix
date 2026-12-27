@@ -148,6 +148,7 @@ the back of her head and her rounder torso are that game's, in the Saturn's own 
 (`tools/lara2.py`): put its first level at
 `external_resources/tomb_raider_resources/Tomb-Raider-2/01-Great-Wall.TR2` (or `WALL.TR2`, straight in
 `tomb_raider_resources`) before `make disc`. Without it the build shapes the head for the braid by itself.
+Her top keeps the Saturn's green under the Remix lighting too (`keep_top` in `tools/pack_level.py`).
 
 ### If make can't find ffmpeg
 
