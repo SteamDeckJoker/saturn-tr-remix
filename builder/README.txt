@@ -35,10 +35,10 @@ WHAT YOU NEED
 - Optional: a rip of Tomb Raider for the PlayStation, the USA release (SLUS-00152),
   in the same form. The disc then takes its sound effects, recorded at a higher rate
   than the Saturn's, and its colours: the Graphics item in the game's options ring (the
-  sunglasses) gets a Lighting row, which left and right change between Original (the
-  Saturn's) and Remix (the PlayStation's), and an Anti-Crunch row: On draws the rooms
-  with reworked, smoother textures (Off at first; Remix only, so Off under Original).
-  The next level you load has the choices, and they are saved with your game. Without
+  sunglasses) gets a Version row, which left and right change between Original (the
+  Saturn's game) and Remixed (the PlayStation's colours, with reworked, smoother
+  textures for the rooms, and Lara's braid). The next level you load has the choice,
+  and it is saved with your game. Without
   the PlayStation disc the disc keeps the Saturn's sound effects and has the Saturn's
   colours alone. It was tested with the Rev 1 disc; the builder
   checks the level files it reads, and may refuse others.

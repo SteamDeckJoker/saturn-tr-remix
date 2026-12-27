@@ -43,58 +43,22 @@ uint32 osLowLeft()
 }
 
 // A level's files but its sound are on the disc twice where its builder had the PlayStation's
-// levels: in DATA as ever, and in PS1DATA in the PlayStation's colours (tools/pack_level.py,
-// PS1_COLOURS); and those a third time in ANTIDATA with the crunch lab's room textures
-// (CRUNCH_LAB). A level loads from one of them whole (gLevelDir).
+// levels: in DATA the Original's, and in PS1DATA the Remixed version's (common.h gPs1Colours; the
+// Makefile's build/data_ps1). A level loads from one of them whole (gLevelDir).
 #define PS1_DIR     "PS1DATA/"
-#define ANTI_DIR    "ANTIDATA/"
-#ifdef HUE_ROWS
-#define HUE_DIR     "HUEDATA/"  // the second set again on hue rows (tools/pack_hue.py)
-#endif
 static const char* gLevelDir;   // the set the level loaded came from
 
-// The sets past the first, where the disc has them: bits 0, 1 and 2
-static int32 discSets()
+bool osPs1Colours()
 {
     static int8 have = -1;
     if (have < 0)
     {
-#ifdef HUE_ROWS
-        CdFile dirs[] = { { PS1_DIR, 0, 0 }, { ANTI_DIR, 0, 0 }, { HUE_DIR, 0, 0 } };
-#else
-        CdFile dirs[] = { { PS1_DIR, 0, 0 }, { ANTI_DIR, 0, 0 } };
-#endif
-        const int32 count = sizeof(dirs) / sizeof(dirs[0]);
-        cdFindFiles("", dirs, count, true);     // one look at the root
-        have = 0;
-        for (int32 i = 0; i < count; i++) {
-            have |= (dirs[i].lba != 0) << i;
-        }
+        CdFile dir = { PS1_DIR, 0, 0 };
+        cdFindFiles("", &dir, 1, true);     // one look at the root
+        have = dir.lba != 0;
     }
     return have;
 }
-
-bool osPs1Colours()
-{
-    return discSets() & 1;
-}
-
-#ifdef HUE_ROWS
-bool osAntiCrunch()
-{
-    return discSets() >> 1 & 1;
-}
-
-bool osHueRows()
-{
-    return discSets() >> 2;
-}
-#else
-bool osAntiCrunch()
-{
-    return discSets() >> 1;
-}
-#endif
 
 int32 osGetSystemTimeMS()
 {
@@ -150,10 +114,7 @@ bool osSaveGame()
     // the file: the game's header and progress, then its items, there
     // already (gSaveData), packed, the rest to SAVE_FILE_BYTES zeros
     uint32 used = sizeof(SaveFile) + gSaveGame.dataSize;
-    gProgress.ps1Colours = uint8(gPs1ColoursWanted | gAntiCrunchWanted << 1);
-#ifdef HUE_ROWS
-    gProgress.ps1Colours |= gHueWanted << 2;
-#endif
+    gProgress.ps1Colours = gPs1ColoursWanted;
     gProgress.shadows = uint8(gShadowsOriginal | gResolutionTall << 1);
     memcpy((void*)SAVE_AREA_ADDR, &gSaveFile, sizeof(SaveFile));
     // moved to the buffer's end, and packed from there to its start
@@ -192,16 +153,8 @@ bool osLoadGame()
     if (!osReadSave())
         return false;
 
-    if (!(gGraphicsChanged & GRAPHICS_LIGHTING))
+    if (!(gGraphicsChanged & GRAPHICS_VERSION))
         gPs1ColoursWanted = gProgress.ps1Colours & 1;
-    if (!(gGraphicsChanged & GRAPHICS_ANTI_CRUNCH))
-        gAntiCrunchWanted = (gProgress.ps1Colours >> 1) & 1;
-    gAntiCrunchWanted &= gPs1ColoursWanted;     // Off at Original, whichever choice the load kept
-#ifdef HUE_ROWS
-    if (!(gGraphicsChanged & GRAPHICS_HUE))
-        gHueWanted = (gProgress.ps1Colours >> 2) & 1;
-    gHueWanted &= gPs1ColoursWanted & ~gAntiCrunchWanted;
-#endif
     if (!(gGraphicsChanged & GRAPHICS_SHADOWS))
         gShadowsOriginal = gProgress.shadows & 1;
     if (!(gGraphicsChanged & GRAPHICS_RESOLUTION))
@@ -486,12 +439,7 @@ const void* osLoadLevel(LevelID id)
     screenBarStart();
     // the disc looked up here whatever is wanted, never from a menu: a lookup under CD music restarts it
     gPs1Colours = osPs1Colours() && gPs1ColoursWanted;
-    gLevelDir = !gPs1Colours ? "DATA/" : gAntiCrunchWanted && osAntiCrunch() ? ANTI_DIR : PS1_DIR;
-#ifdef HUE_ROWS
-    if (gPs1Colours && gHueWanted && osHueRows()) {
-        gLevelDir = HUE_DIR;
-    }
-#endif
+    gLevelDir = gPs1Colours ? PS1_DIR : "DATA/";
 
     filesFind(name);
     if (id == LVL_TR1_TITLE) {

@@ -225,7 +225,6 @@ void osSetPalette(const uint16* palette) {}
 static bool gHostSaved;
 void osSetGamma(int32) {}
 bool osPs1Colours() { return false; }
-bool osAntiCrunch() { return false; }
 void osDimTitle(bool) {}
 void osFadeOut() {}
 bool osCheckSave() { return gHostSaved; }

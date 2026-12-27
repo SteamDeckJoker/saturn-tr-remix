@@ -101,7 +101,7 @@ from the USA one starts on PAL Saturns too (tried in Mednafen only).
 
 ## With or without the PlayStation disc
 
-The disc changes the sound effects and the videos, and adds a choice of colours. The
+The disc changes the sound effects and the videos, and adds the Remixed version. The
 levels' textures and meshes in the Saturn's colours are byte for byte the same either way.
 
 | | Sound effect samples | Videos |
@@ -109,22 +109,20 @@ levels' textures and meshes in the Saturn's colours are byte for byte the same e
 | With | The PlayStation's, at 11025 Hz | The PlayStation's pictures, re-encoded for the Saturn in 24-bit colour, with the Saturn's own sound |
 | Without | The retail Saturn's: 5512.5 Hz, or 2500 Hz for 56 of the sounds | The retail Saturn's |
 
-With the PlayStation disc every level is on the disc a second time, in the PlayStation's
-colours and its light: its pictures for the rooms, its colours for everything else, held a
-little under full brightness so that light can add as well as take away. The options ring's
-Graphics item (the sunglasses) then has a Lighting row, Original (the Saturn's) or Remix (the
-PlayStation's), changed with left and right; the next level loaded has the choice, and it is
-saved with the game. The Remix levels are there a third time with the crunch lab's room
-textures (`tools/texart.py`), for the row under Lighting: Anti-Crunch, Off (the first choice)
-or On, taken and saved the same way; it is the Remix levels' alone, so at Original it is Off
-and stays so.
+With the PlayStation disc every level is on the disc a second time, for the Remixed version, and
+the options ring's Graphics item (the sunglasses) has a Version row, changed with left and right:
 
-An experimental row under that, Multiply Light, has the levels a fourth time: light multiplies
-their colours, as the PlayStation's does, where the Saturn's shading adds to them, which turns
-its walls yellower (`tools/huerows.py`). It is the Remix levels' alone too, Off at first, and
-On turns Anti-Crunch Off. It takes 5 KB of the program, 15 KB more of work RAM in the levels
-played with it, and two and a half minutes of the disc. `make disc HUE_ROWS=0` leaves out its
-code, its levels and its row.
+- **Original**: the Saturn's game, its colours, its light and its Lara.
+- **Remixed** (the first choice): the PlayStation's pictures for the rooms and its colours for
+  everything else; light that multiplies them as the PlayStation's does, where the Saturn's shading
+  adds to them, which turns its walls yellower (`tools/huerows.py`, Multiply Light); the crunch
+  lab's smoother room textures (`tools/texart.py`, Anti-Crunch); Lara's braid and shape (below),
+  her top in the Saturn's green; and, as in Tomb Raider 2, the next enemy targeted when hers dies
+  with the fire button still held.
+
+The next level loaded has the choice, which a line under the row says until then, and it is saved
+with the game. Remixed takes 15 KB more of work RAM than Original. `make disc HUE_ROWS=0` leaves
+the multiplied light out of it.
 
 Every level has all its sounds either way. A few cutscene sounds stay the Saturn's in
 both, as the PlayStation disc has none for them. A disc built without it has so far
@@ -142,8 +140,8 @@ and the disc runs about 56 minutes.
 
 ## Lara's braid
 
-Lara has a braid that swings with her moves, the fall and the water (`openlara/braid.h`,
-`tools/braid.py`), in every level and cutscene. With the PC's Tomb Raider 2 at hand, her hairline,
+In the Remixed version Lara has a braid that swings with her moves, the fall and the water
+(`openlara/braid.h`, `tools/braid.py`), in every level and cutscene. With the PC's Tomb Raider 2 at hand, her hairline,
 the back of her head and her rounder torso are that game's, in the Saturn's own colours
 (`tools/lara2.py`): put its first level at
 `external_resources/tomb_raider_resources/Tomb-Raider-2/01-Great-Wall.TR2` (or `WALL.TR2`, straight in

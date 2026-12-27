@@ -240,29 +240,16 @@ fine=${FINE_LIGHT:-1} steps=$([ "${FINE_EIGHTHS:-0}" = 1 ] && echo 8 || echo 4)
 # the game's files: this checkout's own, or the main one's
 [ -d external_resources ] || ER=${ER:-$(python -I tools/maintree.py)/external_resources}
 make levels OBJECT_ART=$art     # every level in that art, before the start's
-FINE_LIGHT=$fine FINE_STEPS=$steps PS1_PALETTE=0 PS1_LIGHTING=0 LARA_START=$start START_TRIGGER=${trigger:-} ITEMS_AT=${place:-} CREATURES_AS=${creatures:-} TRIGGER_AT=${wake:-} OBJECT_ART=$art python -I tools/pack_level.py \
+FINE_LIGHT=$fine FINE_STEPS=$steps PS1_PALETTE=0 PS1_LIGHTING=0 BRAID=0 LARA_START=$start START_TRIGGER=${trigger:-} ITEMS_AT=${place:-} CREATURES_AS=${creatures:-} TRIGGER_AT=${wake:-} OBJECT_ART=$art python -I tools/pack_level.py \
     ${ER:-external_resources}/disc/files/DATA $level build/data/$level.PKD \
     ${ER:-external_resources}/ps1/files/files/PSXDATA
-# REMIX=1: the spot with the game's Lighting choice at Remix, the disc's second set of levels; without
-# it at Original, the first set (the game's own start is Remix). Not PS1: a shell that isn't interactive
-# drops PS1, its prompt, from what it's given. The third set, Remix with the crunch lab's room textures
-# (the game's Anti-Crunch choice; START_ANTI_CRUNCH=1 starts on it), has the spot too
+# REMIX=1: the spot in the game's Remixed version, the disc's second set of levels; without it in the
+# Original, the first set (the game's own start is Remixed). Not PS1: a shell that isn't interactive
+# drops PS1, its prompt, from what it's given.
 if [ "${REMIX:-0}" = 1 ]; then
-    make build/data_ps1/$level.made build/data_anti/$level.made
-    FINE_LIGHT=$fine FINE_STEPS=$steps LARA_START=$start START_TRIGGER=${trigger:-} ITEMS_AT=${place:-} CREATURES_AS=${creatures:-} TRIGGER_AT=${wake:-} python -I tools/pack_level.py \
+    make build/data_ps1/$level.made
+    CRUNCH_LAB=1 HUE_CURVE=ps1 FINE_LIGHT=$fine FINE_STEPS=$steps LARA_START=$start START_TRIGGER=${trigger:-} ITEMS_AT=${place:-} CREATURES_AS=${creatures:-} TRIGGER_AT=${wake:-} python -I tools/pack_hue.py \
         ${ER:-external_resources}/disc/files/DATA $level build/data_ps1/$level.PKD \
-        ${ER:-external_resources}/ps1/files/files/PSXDATA
-    CRUNCH_LAB=1 FINE_LIGHT=$fine FINE_STEPS=$steps LARA_START=$start START_TRIGGER=${trigger:-} ITEMS_AT=${place:-} CREATURES_AS=${creatures:-} TRIGGER_AT=${wake:-} python -I tools/pack_level.py \
-        ${ER:-external_resources}/disc/files/DATA $level build/data_anti/$level.PKD \
-        ${ER:-external_resources}/ps1/files/files/PSXDATA
-fi
-# SPOT_HUE=1, with REMIX=1: the spot in the fourth set too, and the start on it (the game's Multiply Light choice)
-hue=
-if [ "${REMIX:-0}${SPOT_HUE:-0}" = 11 ]; then
-    hue="build/data_hue/$level.made"
-    make $hue
-    HUE_CURVE=ps1 FINE_LIGHT=$fine FINE_STEPS=$steps LARA_START=$start START_TRIGGER=${trigger:-} ITEMS_AT=${place:-} CREATURES_AS=${creatures:-} TRIGGER_AT=${wake:-} python -I tools/pack_hue.py \
-        ${ER:-external_resources}/disc/files/DATA $level build/data_hue/$level.PKD \
         ${ER:-external_resources}/ps1/files/files/PSXDATA
 fi
 # RELEASE=1: the release's own program at the spot, no HW_LOG (no overlay, chords or boot log), for a level
@@ -275,13 +262,13 @@ if [ "${MEASURE:-0}" = 1 ]; then
     # the release's own layout, measuring (tools/relmeasure.py): no test code, the boot taken to the level, Lara
     # turned to the spot's heading; the release's lighting (Remix) only
     [ "${REMIX:-0}" = 1 ] || { echo "hwtest.sh: MEASURE=1 needs REMIX=1 (the release starts at Remix)"; exit 1; }
-    touch build/data_ps1/$level.made build/data_anti/$level.made $hue
-    make disc MEASURE=1 MEASURE_LEVEL=$id MEASURE_YAW=$yaw OBJECT_ART=$art ${hue:+START_HUE=1}
-    touch -d 2000-01-01 build/data_ps1/$level.made build/data_anti/$level.made $hue
+    touch build/data_ps1/$level.made
+    make disc MEASURE=1 MEASURE_LEVEL=$id MEASURE_YAW=$yaw OBJECT_ART=$art
+    touch -d 2000-01-01 build/data_ps1/$level.made
 elif [ "${REMIX:-0}" = 1 ]; then
-    touch build/data_ps1/$level.made build/data_anti/$level.made $hue
-    make disc START_LEVEL=$id START_YAW=$yaw $log OBJECT_ART=$art START_LIGHTING=1 ${hue:+START_HUE=1}
-    touch -d 2000-01-01 build/data_ps1/$level.made build/data_anti/$level.made $hue
+    touch build/data_ps1/$level.made
+    make disc START_LEVEL=$id START_YAW=$yaw $log OBJECT_ART=$art START_LIGHTING=1
+    touch -d 2000-01-01 build/data_ps1/$level.made
 else
     make disc START_LEVEL=$id START_YAW=$yaw $log OBJECT_ART=$art START_LIGHTING=0
 fi

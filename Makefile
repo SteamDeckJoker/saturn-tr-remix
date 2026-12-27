@@ -76,19 +76,16 @@ ifdef START_LEVEL
 CFLAGS  += -DSTART_LEVEL=$(START_LEVEL)   # testing
 endif
 # The look, three switches that combine (tools/pack_level.py):
-#   CRUNCH_LAB=1    the room textures with the crunch lab's rework, in every level file
-#   PS1_PALETTE=0   the game's Lighting choice at PS1 keeps the Saturn's palette
+#   CRUNCH_LAB=1    the Original version's room textures with the crunch lab's rework, as the Remixed's always are
+#   PS1_PALETTE=0   the Remixed version keeps the Saturn's palette
 #   PS1_LIGHTING=0  ... and the Saturn's light levels
-# The Lighting choice at Saturn has neither of the last two; with both 0 the disc has no choice.
+# With both of the last two 0 the disc has the Original alone, and no Version choice.
 CRUNCH_LAB ?= 0
 PS1_PALETTE ?= 1
 PS1_LIGHTING ?= 1
 CFLAGS  += -DPS1_LIGHTING=$(PS1_LIGHTING)
 ifdef START_LIGHTING
-CFLAGS  += -DSTART_LIGHTING=$(START_LIGHTING)     # testing: the Lighting choice at the start, 0 Original, 1 Remix
-endif
-ifdef START_ANTI_CRUNCH
-CFLAGS  += -DSTART_ANTI_CRUNCH=$(START_ANTI_CRUNCH)     # testing: the Anti-Crunch choice at the start, 0 Off, 1 On
+CFLAGS  += -DSTART_LIGHTING=$(START_LIGHTING)     # testing: the Version at the start, 0 Original, 1 Remixed
 endif
 # PAL_SPEED: the game on a PAL Saturn (50 Hz): full, its own speed at 25 frames a second, every fifth of them two
 # ticks on; slow, a tick a frame, 17% slow and even (saturn/main.cpp pairTicks). Nothing to a 60 Hz Saturn.
@@ -99,14 +96,11 @@ else ifneq ($(PAL_SPEED),full)
 $(error PAL_SPEED is full or slow, not $(PAL_SPEED))
 endif
 
-# HUE_ROWS=1: the experimental Multiply Light choice under Remix (openlara/common.h gHueWanted), its code and a
-# fourth set of levels (build/data_hue); 0 leaves out both, and the program is as if it had never been there
+# HUE_ROWS=1: the Remixed version's light multiplied (Multiply Light, tools/huerows.py), its code and its levels so;
+# 0 leaves out the code, and those levels have the Saturn's added light
 HUE_ROWS ?= 1
 ifeq ($(HUE_ROWS),1)
 CFLAGS  += -DHUE_ROWS -Wa,--defsym,HUE_ROWS=1
-ifdef START_HUE
-CFLAGS  += -DSTART_HUE=$(START_HUE)       # testing: the Multiply Light choice at the start, 0 Off, 1 On
-endif
 endif
 ifdef START_TALL
 CFLAGS  += -DSTART_TALL=$(START_TALL)     # testing: the Resolution choice at the start, 1 the 240 lines
@@ -295,7 +289,7 @@ define DISC_RULE
 $(if $(strip $(2)),$$(shell mkdir -p $(1))$$(file >$(1)/disc_files.txt,$(2)))
 $(1)/disc/tomb.cue: $(1)/0MAIN.BIN $(wildcard disc/*) tools/mkdisc.py $(DISC)/filelist.txt $(call BY_MARKER,$(foreach e,$(2),$(lastword $(subst =, ,$(e)))) $(3))
 	@$$(PY) tools/housekeep.py check --over $(1)/disc
-	$$(PY) tools/mkdisc.py $(if $(findstring HUEDATA/,$(2)),--data-sectors $(GAME_DATA_SECTORS)) --ip $(DISC)/IP.BIN --cue "$(ORIGCUE)" --out $(1)/disc --name tomb \
+	$$(PY) tools/mkdisc.py --ip $(DISC)/IP.BIN --cue "$(ORIGCUE)" --out $(1)/disc --name tomb \
 		$(if $(3),--form2 $(3) $(if $(MAIN_BUILD),--share "$(MAIN_BUILD)/shared")) 0MAIN.BIN=$(1)/0MAIN.BIN $(DISC_TXT) $(if $(strip $(2)),@$(1)/disc_files.txt)
 	-@$$(PY) tools/housekeep.py --if-due
 endef
@@ -423,24 +417,11 @@ GAME_DISC := $(foreach l,$(LEVELS),$(foreach e,PKD TEX SUB SFX ITX MSH,DATA/$(l)
 # a floor and ceiling on VDP2 (tools/planepack.py), where saturn/planes.txt names the level
 PLANE_LEVELS := $(shell grep -o '^LEVEL[0-9A-Z]*' saturn/planes.txt)
 GAME_DISC += $(foreach l,$(PLANE_LEVELS),$(foreach e,PLC PLN,DATA/$(l).$(e)=build/data/$(l).$(e)))
-# the levels a second time, for the game's Lighting choice (build/data_ps1, below)
+# the levels a second time, for the game's Remixed version (build/data_ps1, below)
 ifneq ($(wildcard $(PSXDATA)/*.PSX),)
 ifneq ($(PS1_PALETTE)$(PS1_LIGHTING),00)
 GAME_DISC += $(foreach l,$(LEVELS),$(foreach e,PKD TEX SUB ITX MSH,PS1DATA/$(l).$(e)=build/data_ps1/$(l).$(e)))
 GAME_DISC += $(foreach l,$(PLANE_LEVELS),$(foreach e,PLC PLN,PS1DATA/$(l).$(e)=build/data_ps1/$(l).$(e)))
-# and a third time with the crunch lab's room textures, for the game's Anti-Crunch choice under Remix
-# (build/data_anti, below), unless every set has them already
-ifneq ($(CRUNCH_LAB),1)
-GAME_DISC += $(foreach l,$(LEVELS),$(foreach e,PKD TEX SUB ITX MSH,ANTIDATA/$(l).$(e)=build/data_anti/$(l).$(e)))
-GAME_DISC += $(foreach l,$(PLANE_LEVELS),$(foreach e,PLC PLN,ANTIDATA/$(l).$(e)=build/data_anti/$(l).$(e)))
-endif
-# and a fourth time on hue rows, for its Multiply Light choice under Remix (build/data_hue, below)
-ifeq ($(HUE_ROWS)$(PS1_PALETTE)$(PS1_LIGHTING),111)
-GAME_DISC += $(foreach l,$(LEVELS),$(foreach e,PKD TEX SUB ITX MSH,HUEDATA/$(l).$(e)=build/data_hue/$(l).$(e)))
-GAME_DISC += $(foreach l,$(PLANE_LEVELS),$(foreach e,PLC PLN,HUEDATA/$(l).$(e)=build/data_hue/$(l).$(e)))
-# the data track these four sets need, not mkdisc.py's own length: with the retail videos in it, or without
-GAME_DATA_SECTORS := $(if $(FMV_PS1),50000,125000)
-endif
 endif
 endif
 # the title and loading pictures (saturn/screen.h)
@@ -467,12 +448,10 @@ OBJECT_ART ?= 0
 $(shell mkdir -p build/data && (echo $(OBJECT_ART) | cmp -s - build/data/object_art || echo $(OBJECT_ART) > build/data/object_art))
 # Each set of levels keeps the switches it was packed with (the file switches in its folder) and
 # is packed again when they change.
-$(shell (echo $(CRUNCH_LAB) $(FINE_LIGHT) $(FINE_STEPS) | cmp -s - build/data/switches || echo $(CRUNCH_LAB) $(FINE_LIGHT) $(FINE_STEPS) > build/data/switches))
-$(shell mkdir -p build/data_ps1 && (echo $(CRUNCH_LAB) $(PS1_PALETTE) $(PS1_LIGHTING) $(FINE_LIGHT) $(FINE_STEPS) | cmp -s - build/data_ps1/switches || echo $(CRUNCH_LAB) $(PS1_PALETTE) $(PS1_LIGHTING) $(FINE_LIGHT) $(FINE_STEPS) > build/data_ps1/switches))
-$(shell mkdir -p build/data_anti && (echo $(PS1_PALETTE) $(PS1_LIGHTING) $(FINE_LIGHT) $(FINE_STEPS) | cmp -s - build/data_anti/switches || echo $(PS1_PALETTE) $(PS1_LIGHTING) $(FINE_LIGHT) $(FINE_STEPS) > build/data_anti/switches))
-ifeq ($(HUE_ROWS),1)
-$(shell mkdir -p build/data_hue && (echo $(PS1_PALETTE) $(PS1_LIGHTING) $(FINE_LIGHT) $(FINE_STEPS) | cmp -s - build/data_hue/switches || echo $(PS1_PALETTE) $(PS1_LIGHTING) $(FINE_LIGHT) $(FINE_STEPS) > build/data_hue/switches))
-endif
+$(shell (echo $(CRUNCH_LAB) $(FINE_LIGHT) $(FINE_STEPS) BRAID=0 | cmp -s - build/data/switches || echo $(CRUNCH_LAB) $(FINE_LIGHT) $(FINE_STEPS) BRAID=0 > build/data/switches))
+# the packer of the Remixed version's levels: on hue rows, or not
+REMIX_PACKER := $(if $(filter 111,$(HUE_ROWS)$(PS1_PALETTE)$(PS1_LIGHTING)),pack_hue.py,pack_level.py)
+$(shell mkdir -p build/data_ps1 && (echo $(REMIX_PACKER) $(PS1_PALETTE) $(PS1_LIGHTING) $(FINE_LIGHT) $(FINE_STEPS) | cmp -s - build/data_ps1/switches || echo $(REMIX_PACKER) $(PS1_PALETTE) $(PS1_LIGHTING) $(FINE_LIGHT) $(FINE_STEPS) > build/data_ps1/switches))
 # Each level keeps its own line of saturn/planes.txt (build/planes/<level>, empty if it has none) and is packed
 # again when that line changes, not another level's. A line seen for the first time takes the file's date.
 # Only the levels planes.txt names are packed again for a change to tools/planepack.py.
@@ -495,55 +474,32 @@ PACK = $(PY) $(if $(MAIN_BUILD),tools/sharelevel.py $(if $(2),--packer $(2)) "$(
 FORCE:
 build/data/%.PKD: | build/data/%.made ;
 build/data_ps1/%.PKD: | build/data_ps1/%.made ;
-build/data_anti/%.PKD: | build/data_anti/%.made ;
-build/data_hue/%.PKD: | build/data_hue/%.made ;
 
 # A level is packed again when one of its own mesh edits changes (tools/mesh_edits/<level>/, tools/trsat.py):
 # the level's name is known only as the rule is used, hence the second expansion.
 .SECONDEXPANSION:
 
+# The Original's: Lara as she was, without the braid and TR2's shapes (tools/braid.py)
 build/data/%.made: $$(if $$(wildcard build/data/$$*.PKD),,FORCE) \
-		tools/pack_level.py tools/braid.py tools/lara2.py tools/tr2pc.py $(LARA2) tools/ps1art.py tools/lightfix.py tools/itemtables.py tools/texart.py tools/diet.py tools/trsat.py tools/trpsx.py tools/sfx.py tools/meshstore.py \
+		tools/pack_level.py tools/braid.py tools/lara2.py tools/tr2pc.py tools/ps1art.py tools/lightfix.py tools/itemtables.py tools/texart.py tools/diet.py tools/trsat.py tools/trpsx.py tools/sfx.py tools/meshstore.py \
 		tools/facepack.py tools/crystalart.py tools/viewfaces.py tools/waterline.py tools/links.py $$(if $$(filter $$*,$(PLANE_LEVELS)),tools/planepack.py) build/planes/$$* $$(wildcard saturn/plane_paint/$$*.txt) $$(wildcard saturn/wall_cuts/$$*.txt) $$(wildcard saturn/view_faces/$$*.txt) $$(wildcard saturn/face_splits/$$*.txt) $$(wildcard saturn/static_trims/$$*.txt) $$(wildcard saturn/static_parts/$$*.txt) $$(wildcard saturn/wall_fixes/$$*.txt) $$(wildcard saturn/no_fast/$$*.txt) $$(wildcard saturn/mips/$$*.txt saturn/mips/$$*/*.png) $$(wildcard saturn/ps1_gaps/$$*.txt) $(wildcard saturn/ps1_gaps/LARA.txt) $$(wildcard tools/mesh_edits/$$*/*.json) \
 		openlara/common.h saturn/vram.h saturn/sound.h build/planes/header_numbers $(DISC)/filelist.txt $(wildcard $(PSXDATA)/*.PSX) \
 		build/data/object_art build/data/switches | check-python
-	FINE_LIGHT=$(FINE_LIGHT) FINE_STEPS=$(FINE_STEPS) OBJECT_ART=$(OBJECT_ART) CRUNCH_LAB=$(CRUNCH_LAB) PS1_PALETTE=0 PS1_LIGHTING=0 $(call PACK,data)
+	FINE_LIGHT=$(FINE_LIGHT) FINE_STEPS=$(FINE_STEPS) OBJECT_ART=$(OBJECT_ART) CRUNCH_LAB=$(CRUNCH_LAB) PS1_PALETTE=0 PS1_LIGHTING=0 BRAID=0 $(call PACK,data)
 
-# The levels a second time with the PlayStation's palette and light (PS1_PALETTE, PS1_LIGHTING),
-# where its levels are there: all but their sound, which is the same. A level's hand-placed lights
-# (saturn/lights/<level>.json, tools/lightfix.py) go on that light. The game's Lighting choice,
-# on its Gamma item, is between the two sets (saturn/os.cpp).
+# The levels a second time, the game's Remixed version (openlara/common.h gPs1Colours), where the PlayStation's levels
+# are there: all but their sound, which is the same. In the PlayStation's palette and light (PS1_PALETTE,
+# PS1_LIGHTING), a level's hand-placed lights (saturn/lights/<level>.json, tools/lightfix.py) on that light, with the
+# crunch lab's room textures (CRUNCH_LAB=1, tools/texart.py: Anti-Crunch), and on hue rows (tools/pack_hue.py,
+# tools/huerows.py: Multiply Light), which take more of VDP1's memory and 15.4 KB of high work RAM.
 build/data_ps1/%.made: $$(if $$(wildcard build/data_ps1/$$*.PKD),,FORCE) \
-		tools/pack_level.py tools/braid.py tools/lara2.py tools/tr2pc.py $(LARA2) tools/ps1art.py tools/texart.py tools/diet.py tools/trsat.py tools/trpsx.py tools/sfx.py tools/meshstore.py \
-		tools/facepack.py tools/crystalart.py tools/viewfaces.py tools/waterline.py tools/links.py $$(if $$(filter $$*,$(PLANE_LEVELS)),tools/planepack.py) build/planes/$$* $$(wildcard saturn/plane_paint/$$*.txt) $$(wildcard saturn/wall_cuts/$$*.txt) $$(wildcard saturn/view_faces/$$*.txt) $$(wildcard saturn/face_splits/$$*.txt) $$(wildcard saturn/static_trims/$$*.txt) $$(wildcard saturn/static_parts/$$*.txt) $$(wildcard saturn/wall_fixes/$$*.txt) $$(wildcard saturn/no_fast/$$*.txt) $$(wildcard saturn/mips/$$*.txt saturn/mips/$$*/*.png) $$(wildcard saturn/ps1_gaps/$$*.txt) $(wildcard saturn/ps1_gaps/LARA.txt) $$(wildcard tools/mesh_edits/$$*/*.json) \
-		tools/lightfix.py tools/cornerfit.py $$(wildcard saturn/lights/$$*.json) \
-		tools/itemtables.py build/planes/object_curve $$(wildcard saturn/item_lights/$$*.txt) \
-		openlara/common.h saturn/vram.h saturn/sound.h build/planes/header_numbers $(DISC)/filelist.txt $(wildcard $(PSXDATA)/*.PSX) \
-		build/data_ps1/switches | check-python
-	FINE_LIGHT=$(FINE_LIGHT) FINE_STEPS=$(FINE_STEPS) CRUNCH_LAB=$(CRUNCH_LAB) PS1_PALETTE=$(PS1_PALETTE) PS1_LIGHTING=$(PS1_LIGHTING) $(call PACK,data_ps1)
-
-# The second set again with the crunch lab's room textures (CRUNCH_LAB=1, tools/texart.py): the game's
-# Anti-Crunch choice, on its Gamma item under Lighting at Remix (saturn/os.cpp). Each file is the size of
-# the second set's, so a level takes the same RAM and VRAM either way.
-build/data_anti/%.made: $$(if $$(wildcard build/data_anti/$$*.PKD),,FORCE) \
-		tools/pack_level.py tools/braid.py tools/lara2.py tools/tr2pc.py $(LARA2) tools/ps1art.py tools/texart.py tools/diet.py tools/trsat.py tools/trpsx.py tools/sfx.py tools/meshstore.py \
-		tools/facepack.py tools/crystalart.py tools/viewfaces.py tools/waterline.py tools/links.py $$(if $$(filter $$*,$(PLANE_LEVELS)),tools/planepack.py) build/planes/$$* $$(wildcard saturn/plane_paint/$$*.txt) $$(wildcard saturn/wall_cuts/$$*.txt) $$(wildcard saturn/view_faces/$$*.txt) $$(wildcard saturn/face_splits/$$*.txt) $$(wildcard saturn/static_trims/$$*.txt) $$(wildcard saturn/static_parts/$$*.txt) $$(wildcard saturn/wall_fixes/$$*.txt) $$(wildcard saturn/no_fast/$$*.txt) $$(wildcard saturn/mips/$$*.txt saturn/mips/$$*/*.png) $$(wildcard saturn/ps1_gaps/$$*.txt) $(wildcard saturn/ps1_gaps/LARA.txt) $$(wildcard tools/mesh_edits/$$*/*.json) \
-		tools/lightfix.py tools/cornerfit.py $$(wildcard saturn/lights/$$*.json) \
-		tools/itemtables.py build/planes/object_curve $$(wildcard saturn/item_lights/$$*.txt) \
-		openlara/common.h saturn/vram.h saturn/sound.h build/planes/header_numbers $(DISC)/filelist.txt $(wildcard $(PSXDATA)/*.PSX) \
-		build/data_anti/switches | check-python
-	FINE_LIGHT=$(FINE_LIGHT) FINE_STEPS=$(FINE_STEPS) CRUNCH_LAB=1 PS1_PALETTE=$(PS1_PALETTE) PS1_LIGHTING=$(PS1_LIGHTING) $(call PACK,data_anti)
-
-# The second set again on hue rows (tools/pack_hue.py, tools/huerows.py): its Multiply Light choice, under
-# Anti-Crunch. More of VDP1's memory and 15.4 KB of high work RAM than the second set, in every level.
-build/data_hue/%.made: $$(if $$(wildcard build/data_hue/$$*.PKD),,FORCE) \
 		tools/pack_hue.py tools/huerows.py tools/planehue.py tools/planepack.py tools/pack_level.py tools/braid.py tools/lara2.py tools/tr2pc.py $(LARA2) tools/ps1art.py tools/texart.py tools/diet.py tools/trsat.py tools/trpsx.py tools/sfx.py tools/meshstore.py \
 		tools/facepack.py tools/crystalart.py tools/viewfaces.py tools/waterline.py tools/links.py build/planes/$$* $$(wildcard saturn/plane_paint/$$*.txt) $$(wildcard saturn/wall_cuts/$$*.txt) $$(wildcard saturn/view_faces/$$*.txt) $$(wildcard saturn/face_splits/$$*.txt) $$(wildcard saturn/static_trims/$$*.txt) $$(wildcard saturn/static_parts/$$*.txt) $$(wildcard saturn/wall_fixes/$$*.txt) $$(wildcard saturn/no_fast/$$*.txt) $$(wildcard saturn/mips/$$*.txt saturn/mips/$$*/*.png) $$(wildcard saturn/ps1_gaps/$$*.txt) $(wildcard saturn/ps1_gaps/LARA.txt) $$(wildcard tools/mesh_edits/$$*/*.json) \
 		tools/lightfix.py tools/cornerfit.py $$(wildcard saturn/lights/$$*.json) \
 		tools/itemtables.py build/planes/object_curve $$(wildcard saturn/item_lights/$$*.txt) \
 		openlara/common.h saturn/vram.h saturn/sound.h build/planes/header_numbers $(DISC)/filelist.txt $(wildcard $(PSXDATA)/*.PSX) \
-		build/data_hue/switches | check-python
-	FINE_LIGHT=$(FINE_LIGHT) FINE_STEPS=$(FINE_STEPS) CRUNCH_LAB=0 HUE_CURVE=ps1 PS1_PALETTE=$(PS1_PALETTE) PS1_LIGHTING=$(PS1_LIGHTING) $(call PACK,data_hue,pack_hue.py)
+		build/data_ps1/switches | check-python
+	FINE_LIGHT=$(FINE_LIGHT) FINE_STEPS=$(FINE_STEPS) CRUNCH_LAB=1 HUE_CURVE=ps1 PS1_PALETTE=$(PS1_PALETTE) PS1_LIGHTING=$(PS1_LIGHTING) $(call PACK,data_ps1,$(REMIX_PACKER))
 
 # The PlayStation's videos re-encoded for the Saturn (tools/fmvpack.py, docs/ps1-fmv.md), built when the
 # PlayStation disc (PS1TRACK) and ffmpeg (on the PATH, or in FFMPEG_DIR) are there: a Form 2 track after the

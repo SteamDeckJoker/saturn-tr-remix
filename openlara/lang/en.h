@@ -118,11 +118,8 @@ const char* const STR_EN[STR_MAX] = { ""
     , "Gamma"
     , "Show FPS"
     , "Filtering"
-    , "Lighting"
-    , "Anti-Crunch"
-#ifdef HUE_ROWS
-    , "Multiply Light"
-#endif
+    , "Version"
+    , "Takes effect on next load"
     , "Shadows"
     , "Water"
     , "VSync"

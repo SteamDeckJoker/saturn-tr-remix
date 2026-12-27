@@ -663,8 +663,8 @@ static void spotLoad()
     if (!osCheckSave()) {
         spotFailed("NO SPOT SAVED");
     }
-#ifdef START_HUE
-    gGraphicsChanged |= GRAPHICS_HUE | GRAPHICS_ANTI_CRUNCH;     // the build's choice, not the saved game's
+#ifdef START_LIGHTING
+    gGraphicsChanged |= GRAPHICS_VERSION;   // the build's choice, not the saved game's
 #endif
     gNextLevel = LVL_LOAD;
 }

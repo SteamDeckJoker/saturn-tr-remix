@@ -3745,8 +3745,8 @@ struct Lara : ItemObj
         ExtraInfoLara::Arm &arm = extraL->armR;
 
         // a target is held until Action is let go (retail's LaraTargetInfo
-        // 0601f838 has no hit point test), or dead, until weaponUpdateTargets
-        // finds the next
+        // 0601f838 has no hit point test), or in the Remixed version dead,
+        // until weaponUpdateTargets finds the next
         if (!arm.target)
         {
             extraL->armR.aim = extraL->armL.aim = false;
@@ -3857,9 +3857,10 @@ struct Lara : ItemObj
         }
 
         // a dead target gives way to the next live one in reach while Action is
-        // still held, as in TR2 (retail Saturn's keeps it until Action is let
-        // go, issue 54); with none in reach it stays the target, as retail's
-        if (extraL->armR.target == NULL || extraL->armR.target->health <= 0) {
+        // still held, as in TR2, in the Remixed version (retail Saturn's keeps it
+        // until Action is let go, issue 54, as the Original does); with none in
+        // reach it stays the target, as retail's
+        if (extraL->armR.target == NULL || (gPs1Colours && extraL->armR.target->health <= 0)) {
             weaponFindTargets();
         }
 

@@ -2523,11 +2523,8 @@ enum StringID {
     , STR_OPT_DETAIL_GAMMA
     , STR_OPT_DETAIL_FPS
     , STR_OPT_DETAIL_FILTER
-    , STR_OPT_DETAIL_LIGHTING
-    , STR_OPT_DETAIL_ANTI_CRUNCH
-#ifdef HUE_ROWS
-    , STR_OPT_DETAIL_HUE
-#endif
+    , STR_OPT_DETAIL_VERSION
+    , STR_OPT_DETAIL_NEXT_LOAD
     , STR_OPT_DETAIL_SHADOWS
     , STR_OPT_DETAIL_WATER
     , STR_OPT_DETAIL_VSYNC
@@ -2814,7 +2811,7 @@ struct Progress
     StartInfo starts[LVL_MAX];
     uint8 position;
     uint8 bonus;        // the game finished: the bonus game (retail's 0x06092491, saved with the rest)
-    uint8 ps1Colours;   // gPs1ColoursWanted (bit 0), gAntiCrunchWanted (bit 1) and gHueWanted (bit 2) as the game was saved
+    uint8 ps1Colours;   // gPs1ColoursWanted as the game was saved, in bit 0 (older saves have more in the others)
     uint8 shadows;      // gShadowsOriginal (bit 0) and gResolutionTall (bit 1) as the game was saved
 };
 
@@ -2864,27 +2861,19 @@ extern Sphere gSpheres[2][MAX_SPHERES];
 
 extern int32 gGamma;            // the options' Gamma, -127..127, the screen's colour offset (retail's 0x060627a0), not saved
 extern int32 gControlMethod;    // the Controls page's, 0..2 (retail's 0x060637f0), not saved
-// The PlayStation's colours and light (tools/pack_level.py, PS1_COLOURS), where the disc has its levels packed so
-// (osPs1Colours): the Gamma item's choice, saved with the game, and what the level loaded has, which
-// is the choice as it was when it loaded.
+// The version played, the Graphics item's Version, where the disc has both (osPs1Colours): Original (0), the
+// Saturn's game, or Remixed (1), the levels in the PlayStation's colours and light with the crunch lab's room
+// textures (Anti-Crunch, tools/texart.py) and the light multiplied (Multiply Light, tools/huerows.py), Lara with her
+// braid and TR2's shapes (openlara/braid.h), and the next enemy targeted when hers dies (openlara/lara.h). The
+// choice, saved with the game, and what the level loaded has, which is the choice as it was when it loaded.
 extern uint8 gPs1ColoursWanted;
 extern uint8 gPs1Colours;
-// Anti-Crunch: the Remix levels with the crunch lab's room textures (tools/texart.py), where the disc has them
-// (osAntiCrunch): the Graphics item's choice, saved with the game, which the next Remix level loaded takes
-extern uint8 gAntiCrunchWanted;
-#ifdef HUE_ROWS
-// Multiply Light, an experiment: the Remix levels on hue rows (tools/huerows.py), whose light multiplies their
-// colours as the PlayStation's does, where the disc has them (osHueRows): the Graphics item's choice, saved with
-// the game, which the next Remix level loaded takes. A level has Anti-Crunch or this, so one turned on turns the
-// other off. Make's HUE_ROWS=0 leaves all of it out, code and levels.
-extern uint8 gHueWanted;
-#endif
 extern uint8 gShadowsOriginal;      // the Graphics item's Shadows: retail's solid black, not every other pixel of it
 extern uint8 gResolutionTall;       // the Graphics item's Resolution: 240 lines, not the original's 224
-// the Graphics items changed since power-on (GRAPHICS_LIGHTING, ...): a load keeps the player's choice for those
+// the Graphics items changed since power-on (GRAPHICS_VERSION, ...): a load keeps the player's choice for those
 // and takes the saved game's for the rest
 extern uint8 gGraphicsChanged;
-enum { GRAPHICS_LIGHTING = 1, GRAPHICS_SHADOWS = 2, GRAPHICS_RESOLUTION = 4, GRAPHICS_ANTI_CRUNCH = 8, GRAPHICS_HUE = 16 };
+enum { GRAPHICS_VERSION = 1, GRAPHICS_SHADOWS = 2, GRAPHICS_RESOLUTION = 4 };
 extern SaveFile gSaveFile;
 
 extern int32 gCurTrack;
@@ -3357,11 +3346,7 @@ void osGameComplete();
 void osDrawDebug(); // the platform's debug menu and lines, and the fps counter, over the game
 #endif
 void osSetGamma(int32 gamma);   // the screen's colour offsets on gGamma
-bool osPs1Colours();            // the disc has the levels in the PlayStation's colours
-bool osAntiCrunch();            // ... and those again with the crunch lab's room textures
-#ifdef HUE_ROWS
-bool osHueRows();               // ... and those again on hue rows
-#endif
+bool osPs1Colours();            // the disc has the Remixed levels too
 void osDimTitle(bool dim);      // the title's picture dimmed under the Controls page
 void osFadeOut();               // the frame shown to black, returning when it is
 bool osCheckSave();

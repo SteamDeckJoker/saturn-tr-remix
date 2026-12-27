@@ -268,7 +268,7 @@ def check_ps1(path):
 def pack_level(level, data_dir, out_dir, psx_dir, ps1_colours=False, crunch=False):
     """One level packed by tools/pack_level.py, in a worker process: its report. With ps1_colours, in the
     PlayStation's palette and light (the packer's PS1_PALETTE and PS1_LIGHTING); with crunch too, its room
-    textures the crunch lab's (CRUNCH_LAB), the game's Anti-Crunch choice."""
+    textures the crunch lab's (CRUNCH_LAB): the game's Remixed version."""
     for k in SWITCHES:
         os.environ.pop(k, None)
     if ps1_colours:
@@ -305,7 +305,7 @@ def build(saturn, ps1, out, say=print, step=lambda done, total: None, detail=Non
     if os.path.exists(work):
         shutil.rmtree(work)
     os.makedirs(work)
-    total = 3 + len(LEVELS) + (1 + 2 * len(LEVELS) if ps1 else 0)
+    total = 3 + len(LEVELS) + (1 + len(LEVELS) if ps1 else 0)
     done = 0
 
     def advance(text=None):
@@ -333,16 +333,12 @@ def build(saturn, ps1, out, say=print, step=lambda done, total: None, detail=Non
         levels = os.path.join(work, "levels")
         os.makedirs(levels)
         ps1_levels = os.path.join(work, "levels_ps1")
-        anti_levels = os.path.join(work, "levels_anti")
         sets = [(levels, False, False, "")]
         if ps1:
             os.makedirs(ps1_levels)
-            os.makedirs(anti_levels)
-            sets.append((ps1_levels, True, False, " in the PlayStation's colours"))
-            sets.append((anti_levels, True, True, " in the PlayStation's colours, Anti-Crunch"))
+            sets.append((ps1_levels, True, True, " for the Remixed version"))
         say(f"Packing the {len(LEVELS)} levels: textures, meshes, rooms and sounds"
-            + (", then twice again in the PlayStation's colours, the second time with Anti-Crunch's textures"
-               if ps1 else ""))
+            + (", then again for the Remixed version" if ps1 else ""))
         n = workers or max(1, min(os.cpu_count() or 1, 6))
         # spawned, as Windows always does: forking the window's process, threads and all, isn't safe on Linux
         with concurrent.futures.ProcessPoolExecutor(n, mp_context=multiprocessing.get_context("spawn")) as pool:
@@ -363,10 +359,6 @@ def build(saturn, ps1, out, say=print, step=lambda done, total: None, detail=Non
             entries += [f"PS1DATA/{lv}.{e}=" + os.path.join(ps1_levels, f"{lv}.{e}")
                         for lv in LEVELS for e in PS1_LEVEL_FILES]
             entries += [f"PS1DATA/{lv}.{e}=" + os.path.join(ps1_levels, f"{lv}.{e}")
-                        for lv in planes for e in ("PLC", "PLN")]
-            entries += [f"ANTIDATA/{lv}.{e}=" + os.path.join(anti_levels, f"{lv}.{e}")
-                        for lv in LEVELS for e in PS1_LEVEL_FILES]
-            entries += [f"ANTIDATA/{lv}.{e}=" + os.path.join(anti_levels, f"{lv}.{e}")
                         for lv in planes for e in ("PLC", "PLN")]
         entries += [f"BINDATA/{p}.BIN=" + os.path.join(work, "disc", "BINDATA", p + ".BIN") for p in PICTURES]
         entries += [f"DEMODATA/{d}.DEM=" + os.path.join(work, "disc", "DEMODATA", d + ".DEM") for d in DEMOS]

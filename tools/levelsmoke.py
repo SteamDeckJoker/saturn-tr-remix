@@ -50,13 +50,8 @@ try:
     m.send(f'run_to_frame {frame}', 'done run_to_frame', 1200)
     if word(m, S['_gLevelID']) == 0:
         sys.exit('the disc is at the title: build it with START_LEVEL (see above)')
-    # PS1=1: every level with the Lighting choice at Remix, the disc's second set; else at Original. ANTI=1 too:
-    # Anti-Crunch on, the third set
+    # PS1=1: every level in the Remixed version, the disc's second set; else the Original
     m.send(f"poke {S['_gPs1ColoursWanted']:x} {1 if os.environ.get('PS1') == '1' else 0}", "ok poke", 10)
-    if '_gHueWanted' in S:
-        m.send(f"poke {S['_gHueWanted']:x} {1 if os.environ.get('HUE') == '1' else 0}", "ok poke", 10)
-    if '_gAntiCrunchWanted' in S:
-        m.send(f"poke {S['_gAntiCrunchWanted']:x} {1 if os.environ.get('ANTI') == '1' else 0}", "ok poke", 10)
     for level in range(first, last + 1):
         m.send(f'poke {S["__ZL10gSkipVideo"]:x} 1', 'ok poke', 10)
         m.send(f'poke {S["_gNextLevel"]:x} 0 0 0 {level:x}', 'ok poke', 10)

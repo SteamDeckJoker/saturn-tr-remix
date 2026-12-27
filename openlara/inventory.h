@@ -1505,17 +1505,28 @@ struct Inventory
         optionIndex = (chosen >= 0) ? chosen : (optionsCount - 1);
     }
 
+    // The line under Version while the choice isn't what is loaded, the options' last
+    void versionNote()
+    {
+        if (options[optionsCount - 1].type == OPT_TEXT)
+        {
+            optionsCount--;
+            optionsHeight -= 18;
+        }
+        if (gPs1ColoursWanted != gPs1Colours)
+        {
+            OPTION_TEXT(STR_OPT_DETAIL_NEXT_LOAD);
+        }
+    }
+
     // The Graphics item: up and down pick a row, left and right change it,
     // A goes back. Gamma is retail's Option_Gamma (06027014): the screen's
     // colour offset stepped by 8 in -127..127, again every 10 vblanks held.
-    // Lighting, where the disc has both sets of levels, is the Saturn's or
-    // the PlayStation's: the next level loaded has it. Anti-Crunch, where
-    // the disc has its levels, is the crunch lab's room textures or not, the
-    // same way: the Remix levels' alone, so Off and held there at Original. Multiply Light (HUE_ROWS) is as
-    // Anti-Crunch, and one of the two on turns the other off. Shadows are retail's solid black or
-    // every other pixel of it, at once. Resolution is the original's 224
-    // lines or 240, the same view over them, from the next frame
-    // (saturn/main.cpp).
+    // Shadows are retail's solid black or every other pixel of it, at once.
+    // Resolution is the original's 224 lines or 240, the same view over them,
+    // from the next frame (saturn/main.cpp). Version, where the disc has both,
+    // is the Original or the Remixed game (common.h gPs1Colours): the next
+    // level loaded has it, and a line under it says so until then.
     void onDetail(int32 frames)
     {
         gammaWait -= frames;    // the row is onOption's
@@ -1533,25 +1544,10 @@ struct Inventory
         }
         else if (lara->isKeyHit(IN_LEFT) || lara->isKeyHit(IN_RIGHT))
         {
-            if (opt.str == STR_OPT_DETAIL_LIGHTING) {
+            if (opt.str == STR_OPT_DETAIL_VERSION) {
                 opt.value = gPs1ColoursWanted ^= 1;
-                gAntiCrunchWanted &= gPs1ColoursWanted;
-                gGraphicsChanged |= GRAPHICS_LIGHTING | GRAPHICS_ANTI_CRUNCH;
-#ifdef HUE_ROWS
-                gHueWanted &= gPs1ColoursWanted;
-                gGraphicsChanged |= GRAPHICS_HUE;
-#endif
-            } else if (opt.str == STR_OPT_DETAIL_ANTI_CRUNCH) {
-                gAntiCrunchWanted = gPs1ColoursWanted && !gAntiCrunchWanted;
-                gGraphicsChanged |= GRAPHICS_ANTI_CRUNCH;
-#ifdef HUE_ROWS
-                gHueWanted &= !gAntiCrunchWanted;
-                gGraphicsChanged |= GRAPHICS_HUE;
-            } else if (opt.str == STR_OPT_DETAIL_HUE) {
-                gHueWanted = gPs1ColoursWanted && !gHueWanted;
-                gAntiCrunchWanted &= !gHueWanted;
-                gGraphicsChanged |= GRAPHICS_HUE | GRAPHICS_ANTI_CRUNCH;
-#endif
+                gGraphicsChanged |= GRAPHICS_VERSION;
+                versionNote();
             } else if (opt.str == STR_OPT_RESOLUTION) {
                 opt.value = gResolutionTall ^= 1;
                 gGraphicsChanged |= GRAPHICS_RESOLUTION;
@@ -1927,28 +1923,16 @@ struct Inventory
             case SLOT_DETAIL:
             {
                 optionsWidth = 256;     // Resolution's values the widest
-#ifdef HUE_ROWS
-                optionsWidth += osHueRows() ? 16 : 0;   // and Multiply Light's name
-#endif
                 OPTION_BAR(STR_OPT_DETAIL_GAMMA, gGamma + 128);
-                if (osPs1Colours()) {
-                    optionsHeight += 18;
-                    OPTION(OPT_VALUE, STR_OPT_DETAIL_LIGHTING, gPs1ColoursWanted);
-                    if (osAntiCrunch()) {
-                        optionsHeight += 18;
-                        OPTION(OPT_VALUE, STR_OPT_DETAIL_ANTI_CRUNCH, gAntiCrunchWanted);
-                    }
-#ifdef HUE_ROWS
-                    if (osHueRows()) {
-                        optionsHeight += 18;
-                        OPTION(OPT_VALUE, STR_OPT_DETAIL_HUE, gHueWanted);
-                    }
-#endif
-                }
                 optionsHeight += 18;
                 OPTION(OPT_VALUE, STR_OPT_DETAIL_SHADOWS, gShadowsOriginal);
                 optionsHeight += 18;
                 OPTION(OPT_VALUE, STR_OPT_RESOLUTION, gResolutionTall);
+                if (osPs1Colours()) {
+                    optionsHeight += 18;
+                    OPTION(OPT_VALUE, STR_OPT_DETAIL_VERSION, gPs1ColoursWanted);
+                    versionNote();
+                }
                 break;
             }
             default: ;
@@ -2008,6 +1992,9 @@ struct Inventory
         int32 w = optionsWidth;
         int32 h = optionsHeight;
         int32 y = (LAYOUT_HEIGHT - h) / 2 - 12;
+        if (options[optionsCount - 1].str == STR_OPT_DETAIL_NEXT_LOAD) {
+            y += 9;     // the box grows down for it, its rows staying where they are
+        }
 
         renderFill((FRAME_WIDTH - w) / 2 + 1, y + 1, w - 2, h - 2, 25, 2);
         renderBorder((FRAME_WIDTH - w) / 2, y, w, h, 14, 10, 2);
@@ -2052,16 +2039,12 @@ struct Inventory
                     break;
                 }
 
-                case OPT_VALUE:     // the Graphics item's Lighting, Anti-Crunch, Shadows and Resolution
+                case OPT_VALUE:     // the Graphics item's Shadows, Resolution and Version
                 {
                     drawText(-FRAME_WIDTH / 2 - 8, y + 16, STR[opt.str], TEXT_ALIGN_RIGHT);
                     drawText(60, y + 16, opt.str == STR_OPT_DETAIL_SHADOWS ? (opt.value ? "Original" : "Mesh")
                                        : opt.str == STR_OPT_RESOLUTION ? (opt.value ? "240p" : "Original 224p")
-                                       : opt.str == STR_OPT_DETAIL_ANTI_CRUNCH ? STR[gAntiCrunchWanted ? STR_ON : STR_OFF]
-#ifdef HUE_ROWS
-                                       : opt.str == STR_OPT_DETAIL_HUE ? STR[gHueWanted ? STR_ON : STR_OFF]
-#endif
-                                       : (opt.value ? "Remix" : "Original"), TEXT_ALIGN_CENTER);
+                                       : (opt.value ? "Remixed" : "Original"), TEXT_ALIGN_CENTER);
                     break;
                 }
 
