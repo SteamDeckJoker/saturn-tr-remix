@@ -25,6 +25,7 @@ for engineering samples if you want to try it out for yourself.
 | Python 3.10 or newer | The level packer and other build tools |
 | GNU Make 4.3 or newer, and a POSIX shell | |
 | Git | |
+| ffmpeg | Required with the PlayStation disc, for its videos: see [Installing ffmpeg](#installing-ffmpeg) |
 
 The compilers come from `tools/setup_toolchain.py`, about 310 MB of downloads.
 
@@ -129,6 +130,31 @@ a change between them means a full rebuild. The first build encodes every
 video at several settings, which takes about 15 minutes on 16 cores; later builds reuse
 the encodes in `build/fmv/cache` (2.2 GB). The videos add a 212 MB track to the disc,
 and the disc runs about 56 minutes.
+
+### Installing ffmpeg
+
+Building with the PlayStation disc needs ffmpeg. Without that disc, or with
+`make disc FMV=saturn`, it isn't used.
+
+**On Windows**, in Git Bash:
+
+```bash
+winget install Gyan.FFmpeg
+```
+
+Then close Git Bash and open it again, so that it finds ffmpeg.
+
+**On Linux** (Debian, Ubuntu): `sudo apt install ffmpeg`
+
+**On macOS**: `brew install ffmpeg`
+
+To check, `ffmpeg -version` and `ffprobe -version` should each print a version. If they
+don't, download ffmpeg from [ffmpeg.org](https://ffmpeg.org/download.html), unpack it, and
+name the folder that holds `ffmpeg` and `ffprobe` (its `bin`) when you build:
+
+```bash
+make -j8 disc FFMPEG_DIR=C:/ffmpeg/bin
+```
 
 ## Playing
 
