@@ -14,9 +14,10 @@ int cdInit();
 int cdFind(const char* path, uint32_t* lba, uint32_t* size);
 
 // Looks up several files of one directory, reading it once: dir as "DATA/" (what follows its last '/' doesn't
-// count). Fills in lba and size of those it has, and returns 0 if that is all of them, or -1.
+// count). Fills in lba and size of those it has, and returns 0 if that is all of them, or -1. With wantDir the
+// directories of those names in it instead.
 struct CdFile { const char* name; uint32_t lba, size; };
-int cdFindFiles(const char* dir, CdFile* files, int32_t count);
+int cdFindFiles(const char* dir, CdFile* files, int32_t count, bool wantDir = false);
 
 // Reads size bytes starting at sector lba into dst (2-byte aligned).
 int cdRead(uint32_t lba, uint32_t size, void* dst);

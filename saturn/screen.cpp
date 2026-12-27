@@ -41,6 +41,7 @@ static volatile bool gPlaneShown;
 static uint32_t gPictures;
 static const char* gShownName;  // the picture screenShow put in the bitmap, while it's there
 static int32_t gShownWidth;     // ... its width
+static bool gBarUp;             // the loading bar is on it (screenBarStart)
 
 // Pictures held in work RAM (screenHoldPicture): shown with no CD read, which
 // would stop the CD's music
@@ -361,6 +362,7 @@ int32_t screenFramesFade()
 static void takeBitmap(bool keepFades = false)
 {
     gShownName = nullptr;
+    gBarUp = false;
     gPicture = gOverlay = gCaptured = false;
     gPictures++;
     showLayers();
@@ -443,10 +445,97 @@ void screenHeldForget()
     memset(gHeld, 0, sizeof(gHeld));
 }
 
+// The bar where the PlayStation's game draws it (measured in Mednafen, its USA Rev 1 disc): 206 x 14 pixels of
+// a picture 292 x 240, from line 207: here the same share of the picture's width, in its middle, and as far
+// down it. Drawn as the game's health bar (render.cpp renderBar), its rows twice as high.
+#define BAR_WIDTH   226
+#define BAR_HEIGHT  14
+#define BAR_TOP     193     // on the picture's lines
+#define BAR_EDGE    2       // the outline and the black inside it
+
+static int32_t gBarFilled;
+
+static volatile uint16_t* barAt(int32_t x, int32_t y)
+{
+    return (volatile uint16_t*)VDP2_VRAM + ((SCREEN_HEIGHT - PICTURE_HEIGHT) / 2 + BAR_TOP + y) * BITMAP_WIDTH
+        + (SCREEN_WIDTH - BAR_WIDTH) / 2 + x;
+}
+
+static void barFill(int32_t x, int32_t y, int32_t width, int32_t height, uint16_t colour)
+{
+    for (; height > 0; height--, y++)
+    {
+        volatile uint16_t* line = barAt(x, y);
+        for (int32_t i = 0; i < width; i++) {
+            line[i] = colour;
+        }
+    }
+}
+
+// The picture's pixel (x, y) under the bar, kept in the bitmap right of the screen, in two halves one over the other.
+static volatile uint16_t* barKept(int32_t x, int32_t y)
+{
+    const bool right = x >= BAR_WIDTH / 2;
+    return (volatile uint16_t*)VDP2_VRAM + (right ? BAR_HEIGHT + y : y) * BITMAP_WIDTH
+        + SCREEN_WIDTH + (right ? x - BAR_WIDTH / 2 : x);
+}
+static_assert(SCREEN_WIDTH + BAR_WIDTH / 2 <= BITMAP_WIDTH, "the bar's halves right of the screen");
+
+void screenBarStart()
+{
+    gBarFilled = 0;
+    if (!gPicture)
+        return;
+    if (!gBarUp)    // (or what is there is a bar)
+    {
+        for (int32_t y = 0; y < BAR_HEIGHT; y++)
+        {
+            for (int32_t x = 0; x < BAR_WIDTH; x++) {
+                *barKept(x, y) = *barAt(x, y);
+            }
+        }
+        gBarUp = true;
+    }
+    barFill(0, 0, BAR_WIDTH, BAR_HEIGHT, RGB(5, 5, 5));
+    barFill(1, 1, BAR_WIDTH - 2, BAR_HEIGHT - 2, RGB(0, 0, 0));
+}
+
+void screenBar(uint32_t done, uint32_t total)
+{
+    // render.cpp's BAR_COLORS[BAR_HEALTH]
+    static const uint16_t kRows[] = { RGB(14, 10, 3), RGB(19, 15, 6), RGB(14, 10, 3), RGB(11, 7, 1), RGB(8, 4, 0) };
+    const int32_t width = BAR_WIDTH - 2 * BAR_EDGE;
+    const int32_t filled = done < total ? done * width / total : width;
+    if (gBarUp && filled > gBarFilled)
+    {
+        for (int32_t i = 0; i < 5; i++) {
+            barFill(BAR_EDGE + gBarFilled, BAR_EDGE + i * 2, filled - gBarFilled, 2, kRows[i]);
+        }
+        gBarFilled = filled;
+    }
+}
+
+void screenBarEnd()
+{
+    if (!gBarUp)
+        return;
+    gBarUp = false;
+    for (int32_t y = 0; y < BAR_HEIGHT; y++)
+    {
+        for (int32_t x = 0; x < BAR_WIDTH; x++) {
+            *barAt(x, y) = *barKept(x, y);
+        }
+    }
+}
+
 bool screenCopyShown(const char* name, int32_t width, void* data)
 {
     if (!gPicture || !gShownName || strcmp(gShownName, name))
         return false;
+    // without the loading bar
+    const bool bar = gBarUp;
+    const int32_t filled = gBarFilled;
+    screenBarEnd();
     uint32_t left = (SCREEN_WIDTH - width) / 2;
     uint32_t top = (SCREEN_HEIGHT - PICTURE_HEIGHT) / 2;
     uint32_t* dst = (uint32_t*)data;
@@ -456,6 +545,11 @@ bool screenCopyShown(const char* name, int32_t width, void* data)
         for (uint32_t x = 0; x < uint32_t(width) / 2; x++) {
             *dst++ = src[x];
         }
+    }
+    if (bar)
+    {
+        screenBarStart();
+        screenBar(filled, BAR_WIDTH - 2 * BAR_EDGE);
     }
     return true;
 }
@@ -498,6 +592,7 @@ void screenShow(const char* name, int32_t width)
             }
         }
         gShownName = name;
+        gBarUp = false;
         gPictures++;
         fade(FADE_PICTURE, 0, 0);
         crashLogShow();
@@ -543,46 +638,6 @@ void screenShow(const char* name, int32_t width)
     showLayers();
     fade(FADE_PICTURE, 0, 30);
     crashLogShow();
-}
-
-// The bar as the PlayStation's game draws it (measured in Mednafen, its USA Rev 1 disc): 206 x 14 pixels of a
-// picture 292 x 240, from line 207, black with 12 lines of red inside: here the same share of the picture's
-// width, in its middle, and as far down it.
-#define BAR_WIDTH   226     // with a pixel of black all round the red
-#define BAR_HEIGHT  14
-#define BAR_TOP     193     // on the picture's lines
-#define BAR_RED     0x8010  // 128 of 255, 15-bit
-
-static int32_t gBarFilled;
-
-static void barFill(int32_t x, int32_t y, int32_t width, int32_t height, uint16_t colour)
-{
-    volatile uint16_t* line = (volatile uint16_t*)VDP2_VRAM
-        + ((SCREEN_HEIGHT - PICTURE_HEIGHT) / 2 + BAR_TOP + y) * BITMAP_WIDTH + (SCREEN_WIDTH - BAR_WIDTH) / 2 + x;
-    for (; height > 0; height--, line += BITMAP_WIDTH)
-    {
-        for (int32_t i = 0; i < width; i++) {
-            line[i] = colour;
-        }
-    }
-}
-
-void screenBarStart()
-{
-    gBarFilled = 0;
-    if (gPicture) {
-        barFill(0, 0, BAR_WIDTH, BAR_HEIGHT, 0x8000);
-    }
-}
-
-void screenBar(uint32_t done, uint32_t total)
-{
-    const int32_t filled = done < total ? done * (BAR_WIDTH - 2) / total : BAR_WIDTH - 2;
-    if (gPicture && filled > gBarFilled)
-    {
-        barFill(1 + gBarFilled, 1, filled - gBarFilled, BAR_HEIGHT - 2, BAR_RED);
-        gBarFilled = filled;
-    }
 }
 
 // The frames back over the picture, fading in.

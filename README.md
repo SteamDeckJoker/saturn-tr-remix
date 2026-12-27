@@ -152,10 +152,10 @@ Her top keeps the Saturn's green under the Remix lighting too (`keep_top` in `to
 
 ## The loading bar
 
-The loading pictures before the levels and cutscenes have the PlayStation version's bar (`screenBar`,
-`saturn/screen.cpp`), which goes by the bytes read from the disc. A level's files are looked up in one pass
+The loading pictures, and the title's while it loads, have the PlayStation version's bar in the gold of the health
+bar (`screenBar`, `saturn/screen.cpp`), which goes by the bytes read from the disc. A level's files are looked up in one pass
 for it, which also shortens the load (the Caves from the picture to the level: 15.3 s before, 10.7 s now, in
-Mednafen). The title picture has none.
+Mednafen).
 
 ### If make can't find ffmpeg
 

@@ -499,7 +499,7 @@ static int findInDir(uint32_t dirLba, uint32_t dirSize, CdFile* files, int32_t c
     return -1;
 }
 
-int cdFindFiles(const char* dir, CdFile* files, int32_t count)
+int cdFindFiles(const char* dir, CdFile* files, int32_t count, bool wantDir)
 {
     if (cdRead(16, CD_SECTOR_SIZE, gSector) != 0)
         return -1;
@@ -513,7 +513,7 @@ int cdFindFiles(const char* dir, CdFile* files, int32_t count)
             return -1;
         at.name = slash + 1;
     }
-    return findInDir(at.lba, at.size, files, count, false);
+    return findInDir(at.lba, at.size, files, count, wantDir);
 }
 
 int cdFind(const char* path, uint32_t* lba, uint32_t* size)

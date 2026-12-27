@@ -59,11 +59,17 @@ static int32 discSets()
     static int8 have = -1;
     if (have < 0)
     {
-        uint32_t lba, size;
-        have = (cdFind(PS1_DIR "TITLE.PKD", &lba, &size) == 0) | (cdFind(ANTI_DIR "TITLE.PKD", &lba, &size) == 0) << 1;
 #ifdef HUE_ROWS
-        have |= (cdFind(HUE_DIR "TITLE.PKD", &lba, &size) == 0) << 2;
+        CdFile dirs[] = { { PS1_DIR, 0, 0 }, { ANTI_DIR, 0, 0 }, { HUE_DIR, 0, 0 } };
+#else
+        CdFile dirs[] = { { PS1_DIR, 0, 0 }, { ANTI_DIR, 0, 0 } };
 #endif
+        const int32 count = sizeof(dirs) / sizeof(dirs[0]);
+        cdFindFiles("", dirs, count, true);     // one look at the root
+        have = 0;
+        for (int32 i = 0; i < count; i++) {
+            have |= (dirs[i].lba != 0) << i;
+        }
     }
     return have;
 }
@@ -374,7 +380,7 @@ static int32 fileLoad(int32 file, void* dst, uint32 maxSize)
     const uint32 size = gFiles[file].size;
     if (!size || size > maxSize)
         return 0;
-    cdReadProgress = gLoadedLevel == LVL_TR1_TITLE ? nullptr : loadProgress;  // the title keeps its picture
+    cdReadProgress = loadProgress;
     int32 ret = cdRead(gFiles[file].lba, size, dst);
     cdReadProgress = nullptr;
     gBytesLoaded += size;
@@ -445,9 +451,11 @@ const uint8* osLevelFile()
 // A title picture kept in low work RAM for screenShow, if the title leaves room.
 #define TITLE_LOW_SPARE (64 * 1024)     // left for the title level's own (its sectors take the rest)
 
+#define TITLE_PICTURE   (352 * 224 * 2)
+
 static void holdPicture(const char* name)
 {
-    const uint32 bytes = 352 * 224 * 2;
+    const uint32 bytes = TITLE_PICTURE;
     if (osLowLeft() < bytes + TITLE_LOW_SPARE)
         return;
     char path[32] = "BINDATA/";
@@ -475,9 +483,7 @@ const void* osLoadLevel(LevelID id)
     }
     playVideos(id);
     screenShow(loadingPicture(id), id == LVL_TR1_TITLE ? 352 : 320);
-    if (id != LVL_TR1_TITLE) {
-        screenBarStart();
-    }
+    screenBarStart();
     // the disc looked up here whatever is wanted, never from a menu: a lookup under CD music restarts it
     gPs1Colours = osPs1Colours() && gPs1ColoursWanted;
     gLevelDir = !gPs1Colours ? "DATA/" : gAntiCrunchWanted && osAntiCrunch() ? ANTI_DIR : PS1_DIR;
@@ -488,6 +494,9 @@ const void* osLoadLevel(LevelID id)
 #endif
 
     filesFind(name);
+    if (id == LVL_TR1_TITLE) {
+        gBytesTotal += TITLE_PICTURE;   // its options' picture (holdPicture)
+    }
 
     // textures go straight to VDP1 VRAM, where the level's texture entries point
     uint32 texSize = loadOrHalt(FILE_TEX, (void*)(VDP1_VRAM + VRAM_TEX_BASE), VRAM_TEX_SIZE);
@@ -513,8 +522,11 @@ const void* osLoadLevel(LevelID id)
     // which would stop its music and start it over (osPressStart, osLoadScreen)
     if (id == LVL_TR1_TITLE)
     {
-        holdPicture("USATIT");
+        holdPicture("USATIT");      // (the one shown: not read)
+        cdReadProgress = loadProgress;
         holdPicture("USAOPT");
+        cdReadProgress = nullptr;
+        gBytesLoaded += TITLE_PICTURE;
     }
 
     // a floor and ceiling on VDP2, if the level has them: straight to bank B
@@ -569,6 +581,9 @@ const void* osLoadLevel(LevelID id)
         traceLevel((const void*)VDP2_BANK_B, gRingMeshes ? gRingMeshes : items);
     }
 
+    if (id == LVL_TR1_TITLE) {
+        screenBarEnd();     // its picture stays up behind the menu
+    }
     planeReady();
     screenPlaneLevel(planeLevel());
     screenFadeIn();
