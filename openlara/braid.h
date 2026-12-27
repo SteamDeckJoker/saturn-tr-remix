@@ -184,7 +184,7 @@ void braidDraw(const ItemObj* item, const ExtraInfoLara* extra)
     matrixPush();
     matrixSetIdentity();
     matrixRotateYXZ(item->angle.x, item->angle.y, item->angle.z);
-    vec3s place = frameA->pos;
+    alignas(4) vec3s place = frameA->pos;      // matrixFrame reads it by the long
     if (delta)
     {
         place.x += (frameB->pos.x - place.x) * delta / rate;
