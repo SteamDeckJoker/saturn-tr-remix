@@ -99,6 +99,7 @@ import crystalart  # noqa: E402
 import diet  # noqa: E402
 import facepack  # noqa: E402
 import itemtables  # noqa: E402
+import lara2  # noqa: E402
 import lightfix  # noqa: E402
 import sfx  # noqa: E402
 import texart  # noqa: E402
@@ -3418,10 +3419,37 @@ def ps1_light(lvl, psx):
           f"{other} lit otherwise on the Saturn keep theirs")
 
 
+TOP_FLATS = set()       # the flat colours of Lara's top, which stay the Saturn's under the PlayStation's palette
+
+
+def keep_top(lvl, before):
+    """Lara's top the Saturn's green under the PlayStation's palette too, whose own is greyer and bluer: its cloth's
+    colours are before's (the object textures ahead of ps1art.recolour) as they are, with no base light: a tenth
+    off, rounded to the 32 levels, is bluer again."""
+    green = lambda c: c & 0x8000 and c >> 5 & 31 > c & 31 and c >> 5 & 31 >= c >> 10 & 31
+    out, meshes = bytearray(lvl.object_tex_data), trsat.meshes(lvl)
+    tops = [meshes[m["start"] + braid.JOINT_TORSO] for m in lvl.models if m["count"] == braid.JOINTS]
+    for mesh in tops:
+        if not lara2.is_torso(mesh):
+            continue
+        TOP_FLATS.update(f[2] for f in mesh.faces if f[0] in (trsat.MESH_T_COLOR, trsat.MESH_R_COLOR) and green(f[2]))
+        for t in itemtables.mesh_textures(mesh):
+            t = lvl.object_textures[t]
+            for tile, lut in zip([v for v in [t["tile"], *t["sub"]] if v != 1], itemtables.texture_tables(t)):
+                texels = slice(tile * 8, tile * 8 + t["w"] * t["h"] // 2)
+                other = before[texels] != lvl.object_tex_data[texels]   # the PlayStation's picture: the Saturn's again
+                out[texels] = before[texels]
+                words = zip(struct.unpack_from(">16H", before, lut), struct.unpack_from(">16H", lvl.object_tex_data, lut))
+                struct.pack_into(">16H", out, lut, *[
+                    c if green(c) or not c & 0x8000 else ps1art.lit(ps1art.scaled(c), BASE_LIGHT) if other else p
+                    for c, p in words])
+    lvl.object_tex_data = bytes(out)
+
+
 def flat_colour(color, ps1_flat):
     """A mesh's flat colour as the level's palette takes it: the PlayStation's (ps1_flat, its flat_colours;
     None: the Saturn's own), and at the base light."""
-    if not ps1_flat and BASE_LIGHT is None:
+    if color in TOP_FLATS or not ps1_flat and BASE_LIGHT is None:
         return color
     c = ps1art.flat(ps1_flat, color) if ps1_flat else color
     return ps1art.lit(c | 0x8000, BASE_LIGHT) & 0x7FFF | (color & 0x8000)
@@ -3439,7 +3467,8 @@ def ps1_objects(lvl, psx):
     if ps1:
         there, clear, trimmed = ps1art.object_faces_there(lvl, psx)
         there = [there[i].most_common(1)[0][0] if i in there else None for i in range(len(groups))]
-        lvl.object_tex_data, objects = ps1art.recolour(ps1, lvl.object_tex_data, groups, (psx, there, clear, trimmed))
+        before = lvl.object_tex_data
+        lvl.object_tex_data, objects = ps1art.recolour(ps1, before, groups, (psx, there, clear, trimmed))
     object_groups = groups
     groups = [[(t["tile"] * 8, t["w"], t["h"], ((t["clut"] + t["tile"]) & 0xFFFF) * 8, False)] for t in lvl.item_textures]
     if ps1:
@@ -3452,6 +3481,8 @@ def ps1_objects(lvl, psx):
     held = itemtables.tables(lvl) if ps1 and BASE_LIGHT is not None else {}
     lvl.object_tex_data = itemtables.store(lvl.object_tex_data, held)
     lvl.object_tex_data = ps1art.lit_tables(lvl.object_tex_data, {tile[3] for g in object_groups for tile in g} - set(held), BASE_LIGHT)
+    if ps1:
+        keep_top(lvl, before)
     lvl.item_tex_data = ps1art.lit_tables(lvl.item_tex_data, [tile[3] for g in item_groups for tile in g], BASE_LIGHT)
     lvl.sprite_tex_data = ps1art.lit_tables(lvl.sprite_tex_data, [tile[3] for g in groups for tile in g], BASE_LIGHT)
     if ps1:
