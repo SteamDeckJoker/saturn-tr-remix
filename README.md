@@ -42,8 +42,7 @@ Then close Git Bash and open it again, so that it finds them. Make won't run fro
 characters or fewer and fit your Windows code page: `C:\Users\you\saturn-tr-remix` is fine.
 
 **On Linux** (x86-64), `sudo apt install make python3-venv binutils-m68k-linux-gnu ffmpeg`
-or your system's equivalent, and use `python3` for the first `python` below. The discs
-it builds are byte for byte those built on Windows.
+or your system's equivalent. The discs it builds are byte for byte those built on Windows.
 
 **On macOS**, see [Other systems](#other-systems).
 
@@ -53,7 +52,7 @@ it builds are byte for byte those built on Windows.
 git clone https://github.com/AJBats/saturn-tr-remix
 cd saturn-tr-remix
 
-python -m venv .venv
+python3 -m venv .venv               # if python3 isn't found: python -m venv .venv
 source .venv/Scripts/activate       # Linux: source .venv/bin/activate
 pip install -r requirements.txt
 
@@ -66,6 +65,9 @@ make -j8 disc
 
 The result is `build/disc/tomb.cue`, with its data track and 56 audio tracks beside
 it. Activate the virtual environment again in each new shell before running `make`.
+
+Only the first command may need `python3`: once the virtual environment is active,
+`python` is the right one everywhere.
 
 Add the PlayStation disc later if you like: `make extract-ps1`, then `make disc`
 again, packs the levels again with its sounds.
