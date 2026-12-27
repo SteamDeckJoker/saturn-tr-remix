@@ -22,6 +22,7 @@ SAME = 3.3              # corners this near are the same one in both games
 FLATTEST = 0.80         # two triangles make one quad if their normals' product is over this
 DENSITY = 0.42          # texels to a unit, about the old torso's
 PLAIN = 6.0             # a picture whose texels differ from their mean by less is a colour
+PLAIN_CLOTH = 2.0       # ... on her torso, whose front's own green is only some 4 off its sides' bluer flat one
 
 
 # --- what a mesh is painted with --------------------------------------------------------------------------
@@ -114,9 +115,9 @@ class Pictures:
     def __init__(self, lvl):
         self.lvl, self.data, self.textures, self.made = lvl, bytearray(lvl.object_tex_data), [], {}
 
-    def face(self, corners, paint, flats):
+    def face(self, corners, paint, flats, plain=PLAIN):
         """The kind and flags of a face between the corners (three or four) painted as paint has it: a colour
-        of flats' ({a face's flags: its colour}) where that is all there is."""
+        of flats' ({a face's flags: its colour}) where that is all there is, within plain."""
         p = np.array(corners if len(corners) == 4 else [*corners, corners[2]], float)
         across = max(math.dist(p[0], p[1]), math.dist(p[3], p[2]))
         down = max(math.dist(p[1], p[2]), math.dist(p[0], p[3]))
@@ -127,7 +128,7 @@ class Pictures:
         quad = len(corners) == 4
         if flats:
             flags, off = min(((f, np.abs(seen - c).mean()) for f, c in flats.items()), key=lambda v: v[1])
-            if off < PLAIN or not paint.tables:
+            if off < plain or not paint.tables:
                 return (trsat.MESH_R_COLOR if quad else trsat.MESH_T_COLOR), flags
         found = None
         for lut in sorted(paint.tables):
@@ -250,7 +251,7 @@ def torso(lvl, mesh, theirs, pictures, flat):
         if len(set(idx)) == len(idx) >= 3 and set(idx) not in BACKS:
             faces.append((idx, 0))
     for idx, _ in joined(vertices, faces):
-        kind, flags = pictures.face([vertices[i] for i in idx], paint, flats)
+        kind, flags = pictures.face([vertices[i] for i in idx], paint, flats, PLAIN_CLOTH)
         own.append((kind, idx, flags))
     kept(mesh, vertices, normals, own)
 
