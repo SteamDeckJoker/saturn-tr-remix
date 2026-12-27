@@ -620,6 +620,14 @@ uint32_t smpcCommands()
     return gSmpcCommands;
 }
 
+// Timer 0's interrupt has nothing to do: its match starts the fog's DMA by itself on the Saturn, masked or not.
+// MiSTer's core starts that DMA only with the interrupt unmasked, Ymir only while timer 0's flag in IST is clear, which
+// taking the interrupt does; without it onLine's call never comes, and the pads are never read
+// (AJBats/saturn-tr-remix GitHub issue 2). The BIOS's dispatcher calls it: it uses no register.
+static void timer0Ignore()
+{
+}
+
 void onLine(uint32_t line, void (*fn)())
 {
     uint32_t sr;
@@ -643,7 +651,8 @@ void onLine(uint32_t line, void (*fn)())
     SCU_D2MD = 0x03;            // direct, its addresses as set each time, started by timer 0
     SCU_D2EN = 0x100;           // on, its factor starting it
     BIOS_SET_SINT(VECTOR_DMA2_END, fogDmaEntry);
-    BIOS_CHG_SCUIM(~SCU_IMS_DMA2_END, SCU_IMS_TIMER0);
+    BIOS_SET_SINT(VECTOR_TIMER0, timer0Ignore);
+    BIOS_CHG_SCUIM(~(SCU_IMS_DMA2_END | SCU_IMS_TIMER0), 0);
     asm volatile("ldc %0, sr" : : "r"(sr));
 }
 
