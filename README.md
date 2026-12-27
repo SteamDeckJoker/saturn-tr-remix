@@ -149,6 +149,13 @@ the back of her head and her rounder torso are that game's, in the Saturn's own 
 `external_resources/tomb_raider_resources/Tomb-Raider-2/01-Great-Wall.TR2` (or `WALL.TR2`, straight in
 `tomb_raider_resources`) before `make disc`. Without it the build shapes the head for the braid by itself.
 
+## The loading bar
+
+The loading pictures before the levels and cutscenes have the PlayStation version's bar (`screenBar`,
+`saturn/screen.cpp`), which goes by the bytes read from the disc. A level's files are looked up in one pass
+for it, which also shortens the load (the Caves from the picture to the level: 15.3 s before, 10.7 s now, in
+Mednafen). The title picture has none.
+
 ### If make can't find ffmpeg
 
 [What you need](#what-you-need) has the commands that install it. Without the PlayStation

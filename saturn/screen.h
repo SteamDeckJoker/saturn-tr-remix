@@ -63,6 +63,11 @@ void screenDimPicture(bool dim);
 // from the CD (a read stops the CD's music).
 void screenShow(const char* name, int32_t width);
 
+// The PlayStation's loading bar over the picture shown: black, filled from the left with dark red as far as
+// done of total. It only grows, till screenBarStart draws it empty.
+void screenBarStart();
+void screenBar(uint32_t done, uint32_t total);
+
 // <name>'s picture at data (width x 224 15-bit pixels) for screenShow, till
 // screenHeldForget: at most 2.
 void screenHoldPicture(const char* name, const void* data);

@@ -545,6 +545,46 @@ void screenShow(const char* name, int32_t width)
     crashLogShow();
 }
 
+// The bar as the PlayStation's game draws it (measured in Mednafen, its USA Rev 1 disc): 206 x 14 pixels of a
+// picture 292 x 240, from line 207, black with 12 lines of red inside: here the same share of the picture's
+// width, in its middle, and as far down it.
+#define BAR_WIDTH   226     // with a pixel of black all round the red
+#define BAR_HEIGHT  14
+#define BAR_TOP     193     // on the picture's lines
+#define BAR_RED     0x8010  // 128 of 255, 15-bit
+
+static int32_t gBarFilled;
+
+static void barFill(int32_t x, int32_t y, int32_t width, int32_t height, uint16_t colour)
+{
+    volatile uint16_t* line = (volatile uint16_t*)VDP2_VRAM
+        + ((SCREEN_HEIGHT - PICTURE_HEIGHT) / 2 + BAR_TOP + y) * BITMAP_WIDTH + (SCREEN_WIDTH - BAR_WIDTH) / 2 + x;
+    for (; height > 0; height--, line += BITMAP_WIDTH)
+    {
+        for (int32_t i = 0; i < width; i++) {
+            line[i] = colour;
+        }
+    }
+}
+
+void screenBarStart()
+{
+    gBarFilled = 0;
+    if (gPicture) {
+        barFill(0, 0, BAR_WIDTH, BAR_HEIGHT, 0x8000);
+    }
+}
+
+void screenBar(uint32_t done, uint32_t total)
+{
+    const int32_t filled = done < total ? done * (BAR_WIDTH - 2) / total : BAR_WIDTH - 2;
+    if (gPicture && filled > gBarFilled)
+    {
+        barFill(1 + gBarFilled, 1, filled - gBarFilled, BAR_HEIGHT - 2, BAR_RED);
+        gBarFilled = filled;
+    }
+}
+
 // The frames back over the picture, fading in.
 // From an interrupt, in the vertical blank: the frames stand at PICTURE_DIM since screenCapture.
 static void showCapturedFrames()

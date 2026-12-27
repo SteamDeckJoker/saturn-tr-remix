@@ -13,8 +13,17 @@ int cdInit();
 // Returns 0 and the file's first sector (LBA) and byte size, or -1.
 int cdFind(const char* path, uint32_t* lba, uint32_t* size);
 
+// Looks up several files of one directory, reading it once: dir as "DATA/" (what follows its last '/' doesn't
+// count). Fills in lba and size of those it has, and returns 0 if that is all of them, or -1.
+struct CdFile { const char* name; uint32_t lba, size; };
+int cdFindFiles(const char* dir, CdFile* files, int32_t count);
+
 // Reads size bytes starting at sector lba into dst (2-byte aligned).
 int cdRead(uint32_t lba, uint32_t size, void* dst);
+
+// Called by cdRead after each part it has moved, with the bytes of this read in dst so far (from the start
+// again where a read is tried again); nullptr for none. The drive reads on into its buffer meanwhile.
+extern void (*cdReadProgress)(uint32_t bytes);
 
 // cdFind + cdRead. Returns the file size, or a negative error.
 int32_t cdLoadFile(const char* path, void* dst, uint32_t maxSize);

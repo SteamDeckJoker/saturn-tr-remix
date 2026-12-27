@@ -353,6 +353,8 @@ int cdInit()
     return 0;
 }
 
+void (*cdReadProgress)(uint32_t bytes);
+
 static int readOnce(uint32_t lba, uint32_t size, void* dst)
 {
     int ret;
@@ -383,6 +385,9 @@ static int readOnce(uint32_t lba, uint32_t size, void* dst)
 
         ptr += count;
         size -= count;
+        if (cdReadProgress) {
+            cdReadProgress(ptr - (uint8_t*)dst);
+        }
     }
 
     return 0;
@@ -451,11 +456,12 @@ static uint32_t be32(const uint8_t* p)
 
 static uint16_t gSector[CD_SECTOR_SIZE / 2];
 
-// Searches one directory for name; on success returns its extent and size.
-static int findInDir(uint32_t dirLba, uint32_t dirSize, const char* name, uint32_t nameLen,
-                     bool wantDir, uint32_t* lba, uint32_t* size)
+// Searches one directory, once through, for the files (or, with wantDir, directories) named, a name ending at
+// its '/' or its end; 0 with all of them found.
+static int findInDir(uint32_t dirLba, uint32_t dirSize, CdFile* files, int32_t count, bool wantDir)
 {
     const uint8_t* sector = (const uint8_t*)gSector;
+    int32_t left = count;
 
     for (uint32_t offset = 0; offset < dirSize; offset += CD_SECTOR_SIZE)
     {
@@ -471,47 +477,54 @@ static int findInDir(uint32_t dirLba, uint32_t dirSize, const char* name, uint32
             uint32_t idLen = rec[32];
             const char* id = (const char*)rec + 33;
             bool isDir = (rec[25] & 2) != 0;
+            if (isDir != wantDir)
+                continue;
 
             // file names carry a ";1" version suffix
             if (!isDir && idLen > 2 && id[idLen - 2] == ';')
                 idLen -= 2;
 
-            if (isDir == wantDir && idLen == nameLen && memcmp(id, name, nameLen) == 0)
+            for (int32_t i = 0; i < count; i++)
             {
-                *lba = be32(rec + 6);
-                *size = be32(rec + 14);
-                return 0;
+                const char* name = files[i].name;
+                if (strncmp(id, name, idLen) != 0 || (name[idLen] && name[idLen] != '/'))
+                    continue;
+                files[i].lba = be32(rec + 6);
+                files[i].size = be32(rec + 14);
+                if (--left == 0)
+                    return 0;
             }
         }
     }
     return -1;
 }
 
-int cdFind(const char* path, uint32_t* lba, uint32_t* size)
+int cdFindFiles(const char* dir, CdFile* files, int32_t count)
 {
     if (cdRead(16, CD_SECTOR_SIZE, gSector) != 0)
         return -1;
 
     const uint8_t* root = (const uint8_t*)gSector + 156;
-    uint32_t dirLba = be32(root + 6);
-    uint32_t dirSize = be32(root + 14);
+    CdFile at = { dir, be32(root + 6), be32(root + 14) };
 
-    while (true)
+    while (const char* slash = strchr(at.name, '/'))
     {
-        const char* slash = strchr(path, '/');
-        uint32_t len = slash ? uint32_t(slash - path) : strlen(path);
-
-        if (findInDir(dirLba, dirSize, path, len, slash != NULL, &dirLba, &dirSize) != 0)
+        if (findInDir(at.lba, at.size, &at, 1, true) != 0)
             return -1;
-
-        if (!slash)
-        {
-            *lba = dirLba;
-            *size = dirSize;
-            return 0;
-        }
-        path = slash + 1;
+        at.name = slash + 1;
     }
+    return findInDir(at.lba, at.size, files, count, false);
+}
+
+int cdFind(const char* path, uint32_t* lba, uint32_t* size)
+{
+    const char* slash = strrchr(path, '/');
+    CdFile file = { slash ? slash + 1 : path, 0, 0 };
+    if (cdFindFiles(path, &file, 1) != 0)
+        return -1;
+    *lba = file.lba;
+    *size = file.size;
+    return 0;
 }
 
 int32_t cdLoadFile(const char* path, void* dst, uint32_t maxSize)

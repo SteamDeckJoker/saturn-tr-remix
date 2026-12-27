@@ -90,22 +90,6 @@ bool osAntiCrunch()
 }
 #endif
 
-static void levelPath(char* path, const char* name, const char* ext)
-{
-    strcpy(path, gLevelDir);
-    strcat(path, name);
-    strcat(path, ext);
-}
-
-// The size of the level's file <name><ext>, or 0 if the disc has none.
-static uint32 fileSize(const char* name, const char* ext)
-{
-    char path[32];
-    levelPath(path, name, ext);
-    uint32_t lba, size;
-    return cdFind(path, &lba, &size) == 0 ? size : 0;
-}
-
 int32 osGetSystemTimeMS()
 {
     return 0; // TODO FRT based timer
@@ -350,13 +334,57 @@ static const char* loadingPicture(LevelID id)
     return "ATLAN224";
 }
 
-static uint32 loadOrHalt(const char* name, const char* ext, void* dst, uint32 maxSize)
-{
-    char path[32];
-    levelPath(path, name, ext);
+// A level's files, in the order they load: all looked up before the first is read, so that the loading bar knows
+// how much there is to come, and in one pass over their directory. Size 0: the disc has none.
+enum { FILE_TEX, FILE_MSH, FILE_PKD, FILE_SUB, FILE_PLC, FILE_PLN, FILE_SFX, FILE_ITX, FILE_COUNT };
+static const char* const FILE_EXTS[FILE_COUNT] = { ".TEX", ".MSH", ".PKD", ".SUB", ".PLC", ".PLN", ".SFX", ".ITX" };
+static CdFile gFiles[FILE_COUNT];
+static uint32 gBytesLoaded, gBytesTotal;    // of all of them, by the files before the one being read
 
-    int32 size = cdLoadFile(path, dst, maxSize);
-    crashLog(ext + 1, size);
+static void filesFind(const char* level)
+{
+    char names[FILE_COUNT][16];
+    for (int32 i = 0; i < FILE_COUNT; i++)
+    {
+        strcpy(names[i], level);
+        strcat(names[i], FILE_EXTS[i]);
+        gFiles[i] = { names[i], 0, 0 };
+    }
+    cdFindFiles(gLevelDir, gFiles, FILE_COUNT);
+    if (gPs1Colours) {
+        cdFindFiles("DATA/", &gFiles[FILE_SFX], 1);     // every set's sound
+    }
+
+    gBytesLoaded = gBytesTotal = 0;
+    for (int32 i = 0; i < FILE_COUNT; i++)
+    {
+        gFiles[i].name = nullptr;
+        gBytesTotal += gFiles[i].size;
+    }
+}
+
+static void loadProgress(uint32_t bytes)
+{
+    screenBar(gBytesLoaded + bytes, gBytesTotal);
+}
+
+// The bytes read, 0 without the file or the room for it, or a negative error.
+static int32 fileLoad(int32 file, void* dst, uint32 maxSize)
+{
+    const uint32 size = gFiles[file].size;
+    if (!size || size > maxSize)
+        return 0;
+    cdReadProgress = gLoadedLevel == LVL_TR1_TITLE ? nullptr : loadProgress;  // the title keeps its picture
+    int32 ret = cdRead(gFiles[file].lba, size, dst);
+    cdReadProgress = nullptr;
+    gBytesLoaded += size;
+    return ret ? ret : int32(size);
+}
+
+static uint32 loadOrHalt(int32 file, void* dst, uint32 maxSize)
+{
+    int32 size = fileLoad(file, dst, maxSize);
+    crashLog(FILE_EXTS[file] + 1, size);
     if (size <= 0)
     {
         while (1); // TODO error screen
@@ -447,6 +475,9 @@ const void* osLoadLevel(LevelID id)
     }
     playVideos(id);
     screenShow(loadingPicture(id), id == LVL_TR1_TITLE ? 352 : 320);
+    if (id != LVL_TR1_TITLE) {
+        screenBarStart();
+    }
     // the disc looked up here whatever is wanted, never from a menu: a lookup under CD music restarts it
     gPs1Colours = osPs1Colours() && gPs1ColoursWanted;
     gLevelDir = !gPs1Colours ? "DATA/" : gAntiCrunchWanted && osAntiCrunch() ? ANTI_DIR : PS1_DIR;
@@ -456,8 +487,10 @@ const void* osLoadLevel(LevelID id)
     }
 #endif
 
+    filesFind(name);
+
     // textures go straight to VDP1 VRAM, where the level's texture entries point
-    uint32 texSize = loadOrHalt(name, ".TEX", (void*)(VDP1_VRAM + VRAM_TEX_BASE), VRAM_TEX_SIZE);
+    uint32 texSize = loadOrHalt(FILE_TEX, (void*)(VDP1_VRAM + VRAM_TEX_BASE), VRAM_TEX_SIZE);
 #ifdef HUE_ROWS
     texSize = renderHueLoaded(texSize);
 #endif
@@ -465,14 +498,14 @@ const void* osLoadLevel(LevelID id)
     // high work RAM: the meshes as the renderer reads them, first
     highReset();
     gMeshStore = gHighFree;
-    const uint32 storeSize = loadOrHalt(name, ".MSH", gHighFree, highLeft());
+    const uint32 storeSize = loadOrHalt(FILE_MSH, gHighFree, highLeft());
     osHighAlloc(storeSize);
 
     // low work RAM: the level, then the full-res room texture set, which the
     // CPU reads only to upload, as the original lays them out
-    uint32 levelSize = (loadOrHalt(name, ".PKD", LEVEL_ADDR, LEVEL_MAX) + 15) & ~15;
+    uint32 levelSize = (loadOrHalt(FILE_PKD, LEVEL_ADDR, LEVEL_MAX) + 15) & ~15;
     uint8* subData = LEVEL_ADDR + levelSize;
-    uint32 subSize = loadOrHalt(name, ".SUB", subData, LEVEL_MAX - levelSize);
+    uint32 subSize = loadOrHalt(FILE_SUB, subData, LEVEL_MAX - levelSize);
     detailInit(VRAM_TEX_BASE + texSize, subData, subSize);
     gLowFree = (uint8*)((uint32(subData) + subSize + 15) & ~15);
 
@@ -485,12 +518,12 @@ const void* osLoadLevel(LevelID id)
     }
 
     // a floor and ceiling on VDP2, if the level has them: straight to bank B
-    uint32 planeCells = fileSize(name, ".PLC");
+    uint32 planeCells = gFiles[FILE_PLC].size;
     uint32 planeNames = 0;
     if (planeCells)
     {
-        loadOrHalt(name, ".PLC", planeCellsAt(), planeCells);
-        planeNames = loadOrHalt(name, ".PLN", planeNamesAt(), fileSize(name, ".PLN"));
+        loadOrHalt(FILE_PLC, planeCellsAt(), planeCells);
+        planeNames = loadOrHalt(FILE_PLN, planeNamesAt(), gFiles[FILE_PLN].size);
     }
     planeFar(renderDrawFar(id));
     planeLoaded(planeCells, planeNames);
@@ -498,7 +531,7 @@ const void* osLoadLevel(LevelID id)
     // VDP2's VRAM past the bitmap, at its top (hw.h): the inventory's item
     // textures, which the CPU copies to VDP1 VRAM when asked (some cutscenes
     // have none)
-    uint32 itemSize = (fileSize(name, ".ITX") + 15) & ~15;
+    uint32 itemSize = (gFiles[FILE_ITX].size + 15) & ~15;
     uint8* items = planeItemsAt(itemSize);
     if (!items || itemSize > VDP2_BANK_B_END - VDP2_BANK_B)
     {
@@ -508,14 +541,9 @@ const void* osLoadLevel(LevelID id)
 
     // sound effects straight to sound RAM, and inventory item textures (some
     // cutscenes have neither)
-    char path[32] = "DATA/";
-    strcat(path, name);
-    strcat(path, ".SFX");
     sndStop();
-    cdLoadFile(path, (void*)(SOUND_RAM + SOUND_SAMPLES_ADDR), SOUND_RAM_SIZE - SOUND_SAMPLES_ADDR);
-
-    levelPath(path, name, ".ITX");
-    detailItemInit(items, X_MAX(0, cdLoadFile(path, items, itemSize)));
+    fileLoad(FILE_SFX, (void*)(SOUND_RAM + SOUND_SAMPLES_ADDR), SOUND_RAM_SIZE - SOUND_SAMPLES_ADDR);
+    detailItemInit(items, X_MAX(0, fileLoad(FILE_ITX, items, itemSize)));
 
     // the meshes only the inventory's ring draws, the store's last, beside them: their high work RAM is the
     // level's (saturn/render.cpp ringLevel). Without the room there (Caves) they stay with the others
