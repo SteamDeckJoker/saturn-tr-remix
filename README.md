@@ -49,7 +49,7 @@ or your system's equivalent. The discs it builds are byte for byte those built o
 ## Building
 
 ```bash
-git clone https://github.com/AJBats/saturn-tr-remix
+git clone https://github.com/SteamDeckJoker/saturn-tr-remix
 cd saturn-tr-remix
 
 python3 -m venv .venv               # if python3 isn't found: python -m venv .venv
