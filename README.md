@@ -25,16 +25,23 @@ for engineering samples if you want to try it out for yourself.
 | Python 3.10 or newer | The level packer and other build tools |
 | GNU Make 4.3 or newer, and a POSIX shell | |
 | Git | |
-| ffmpeg | Required with the PlayStation disc, for its videos: see [Installing ffmpeg](#installing-ffmpeg) |
+| ffmpeg | Required with the PlayStation disc, for its videos: `make disc` stops without it. Install it with the rest, below |
 
 The compilers come from `tools/setup_toolchain.py`, about 310 MB of downloads.
 
 **On Windows**, use Git Bash from [Git for Windows](https://git-scm.com/download/win),
-and get make with `winget install ezwinports.make`. Make won't run from PowerShell or
+and get make and ffmpeg with
+
+```bash
+winget install ezwinports.make
+winget install Gyan.FFmpeg
+```
+
+Then close Git Bash and open it again, so that it finds them. Make won't run from PowerShell or
 `cmd` unless a `sh` is on PATH. The checkout's path can have spaces, but must be 130
 characters or fewer and fit your Windows code page: `C:\Users\you\saturn-tr-remix` is fine.
 
-**On Linux** (x86-64), `sudo apt install make python3-venv binutils-m68k-linux-gnu`
+**On Linux** (x86-64), `sudo apt install make python3-venv binutils-m68k-linux-gnu ffmpeg`
 or your system's equivalent, and use `python3` for the first `python` below. The discs
 it builds are byte for byte those built on Windows.
 
@@ -131,22 +138,10 @@ video at several settings, which takes about 15 minutes on 16 cores; later build
 the encodes in `build/fmv/cache` (2.2 GB). The videos add a 212 MB track to the disc,
 and the disc runs about 56 minutes.
 
-### Installing ffmpeg
+### If make can't find ffmpeg
 
-Building with the PlayStation disc needs ffmpeg. Without that disc, or with
-`make disc FMV=saturn`, it isn't used.
-
-**On Windows**, in Git Bash:
-
-```bash
-winget install Gyan.FFmpeg
-```
-
-Then close Git Bash and open it again, so that it finds ffmpeg.
-
-**On Linux** (Debian, Ubuntu): `sudo apt install ffmpeg`
-
-**On macOS**: `brew install ffmpeg`
+[What you need](#what-you-need) has the commands that install it. Without the PlayStation
+disc, or with `make disc FMV=saturn`, it isn't used.
 
 To check, `ffmpeg -version` and `ffprobe -version` should each print a version. If they
 don't, download ffmpeg from [ffmpeg.org](https://ffmpeg.org/download.html), unpack it, and
@@ -195,7 +190,7 @@ container or virtual machine, whose compiler gives the same disc as everywhere e
 Directly, on Apple silicon with macOS 15 or newer, this should be close:
 
 ```bash
-brew install make zstd m68k-elf-binutils    # macOS's own make is too old
+brew install make zstd m68k-elf-binutils ffmpeg    # macOS's own make is too old
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
