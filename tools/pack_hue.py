@@ -198,6 +198,16 @@ def object_weights(self, luts):
     return out, lara
 
 
+def top_hue():
+    """[the hue of Lara's top], the Saturn's green (pack_level.keep_top): small beside all else, it would share a greyer,
+    bluer row."""
+    if not pack_level.TOP_GREENS:
+        return []
+    c = np.array([[(c >> s) & 31 for s in (0, 5, 10)] for c in pack_level.TOP_GREENS], float)
+    hue = np.median(c / c.max(1, keepdims=True), 0)
+    return [hue / hue.max()]
+
+
 LARA_SHARE = [float(v) for v in os.environ.get("LARA_SHARE", ".5,.25,.25").split(",")]
 
 
@@ -281,7 +291,8 @@ def drop_unread_on_rows(self):
     weights = object_weights(self, luts) if ALL_OBJECTS else None
     self.hue, theirs = huerows.apply(self.lvl, self, pack_level.ROOM_TABLES, pack_level.TABLE_BYTES,
                              () if ALL_OBJECTS else sorted(self.obj_off + lut for lut in luts), pairs,
-                                     weights[0] if weights else None, pack_level.wet)
+                                     weights[0] if weights else None, pack_level.wet,
+                                     top_hue() if weights else ())
     if weights and weights[1]:
         if os.environ.get("HUE_LOOK"):
             for c, k in sorted(weights[1].items(), key=lambda v: -v[1])[:12]:

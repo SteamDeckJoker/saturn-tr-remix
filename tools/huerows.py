@@ -333,7 +333,7 @@ def hue_spread(v, w, k, there=()):
 class Ladder:
     """Rows from 'first' on, 'step' apart, in tiers of brightness; word(colour) its palette number."""
 
-    def __init__(self, v, w, first, count, step, tiers, beside=None):
+    def __init__(self, v, w, first, count, step, tiers, beside=None, own=()):
         self.first, self.words = first, {}
         tops = [31 / FINE_TIER ** i for i in range(tiers)] + [0]
         bright = v.max(1)
@@ -341,7 +341,8 @@ class Ladder:
         held = [i for i in range(tiers) if inside[i].any()]
         self.hues = []
         if beside:      # more rows as those of another ladder, which its colours may take too
-            hues = {0: hue_spread(v, w, count, beside.hues)[0]}
+            own = [np.asarray(h, float) for h in own]       # hues that have a row whatever their weight
+            hues = {0: own + list(hue_spread(v, w, count - len(own), beside.hues + own)[0])}
         elif tiers == 1:
             hues = {0: hue_means(v, w, count)}
         else:       # a row at a time to the tier whose colours it brings the nearest
@@ -392,10 +393,10 @@ def colours_off(ladder, weights):
     return 8 * float(np.average(off, weights=[weights[c] for c in held]))
 
 
-def apply(lvl, table, tables=3, table_bytes=32, others=(), before_block=None, objects=None, wet=lambda c: c):
+def apply(lvl, table, tables=3, table_bytes=32, others=(), before_block=None, objects=None, wet=lambda c: c, own=()):
     """The level's room colour tables on the two ladders, their copies and block added; the coarse one. objects:
     {colour: weight}, OBJECT_ROWS more coarse rows for them, and the objects' ladder instead. wet: a colour as the
-    copy for faces under water holds it."""
+    copy for faces under water holds it. own: hues of the objects' that have a row each."""
     from texart import to_rgb
     rooms, _ = level_colours(lvl, table)
     share = float(os.environ.get("HUE_SHARE", "0.15")) * sum(rooms.values()) / max(len(others) * 16, 1)
@@ -410,7 +411,7 @@ def apply(lvl, table, tables=3, table_bytes=32, others=(), before_block=None, ob
     if objects:
         their = sorted(c for c in objects if c)
         tv, tw = np.array(to_rgb(their), float), np.array([objects[c] for c in their])
-        theirs = Ladder(tv, tw, 1 + len(fine.rows) + len(coarse.rows), OBJECT_ROWS, STEP, 1, coarse)
+        theirs = Ladder(tv, tw, 1 + len(fine.rows) + len(coarse.rows), OBJECT_ROWS, STEP, 1, coarse, own)
         more = [theirs.rows]
     for what, ladder, held in (("walls, fine", fine, rooms), ("walls, coarse", coarse, rooms), ("objects", theirs, objects)):
         if held:

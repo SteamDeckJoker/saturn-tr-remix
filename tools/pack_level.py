@@ -3420,6 +3420,7 @@ def ps1_light(lvl, psx):
 
 
 TOP_FLATS = set()       # the flat colours of Lara's top, which stay the Saturn's under the PlayStation's palette
+TOP_GREENS = set()      # and all its cloth's
 
 
 def keep_top(lvl, before):
@@ -3439,6 +3440,7 @@ def keep_top(lvl, before):
                 texels = slice(tile * 8, tile * 8 + t["w"] * t["h"] // 2)
                 other = before[texels] != lvl.object_tex_data[texels]   # the PlayStation's picture: the Saturn's again
                 out[texels] = before[texels]
+                TOP_GREENS.update(c for c in struct.unpack_from(">16H", before, lut) if green(c))
                 words = zip(struct.unpack_from(">16H", before, lut), struct.unpack_from(">16H", lvl.object_tex_data, lut))
                 struct.pack_into(">16H", out, lut, *[
                     c if green(c) or not c & 0x8000 else ps1art.lit(ps1art.scaled(c), BASE_LIGHT) if other else p
