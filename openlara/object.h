@@ -923,6 +923,14 @@ struct CinematicObject : Object
         }
         animProcess();
     }
+
+    virtual void draw()
+    {
+        ItemObj::draw();
+        if (type == ITEM_CUT_1) {
+            braidDraw(this, NULL);      // Lara, in every cutscene whose level has a braid
+        }
+    }
 };
 
 

@@ -414,6 +414,11 @@ PS1OUT  := $(ER)/ps1/files
 PSXDATA := $(PS1OUT)/files/PSXDATA
 LEVELS  := TITLE GYM LEVEL1 LEVEL2 LEVEL3A LEVEL3B LEVEL4 LEVEL5 LEVEL6 LEVEL7A LEVEL7B \
            LEVEL8A LEVEL8B LEVEL8C LEVEL10A LEVEL10B LEVEL10C CUT1 CUT2 CUT3 CUT4
+# Lara's hairline and torso shaped as in Tomb Raider 2 (tools/lara2.py; optional): read from the builder's own
+# copy of that game's first level, the PC's
+LARA2 := $(firstword $(wildcard $(addprefix $(ER)/tomb_raider_resources/,Tomb-Raider-2/01-Great-Wall.TR2 \
+           01-Great-Wall.TR2 WALL.TR2 wall.tr2)))
+export LARA2
 GAME_DISC := $(foreach l,$(LEVELS),$(foreach e,PKD TEX SUB SFX ITX MSH,DATA/$(l).$(e)=build/data/$(l).$(e)))
 # a floor and ceiling on VDP2 (tools/planepack.py), where saturn/planes.txt names the level
 PLANE_LEVELS := $(shell grep -o '^LEVEL[0-9A-Z]*' saturn/planes.txt)
@@ -498,7 +503,7 @@ build/data_hue/%.PKD: | build/data_hue/%.made ;
 .SECONDEXPANSION:
 
 build/data/%.made: $$(if $$(wildcard build/data/$$*.PKD),,FORCE) \
-		tools/pack_level.py tools/ps1art.py tools/lightfix.py tools/itemtables.py tools/texart.py tools/diet.py tools/trsat.py tools/trpsx.py tools/sfx.py tools/meshstore.py \
+		tools/pack_level.py tools/braid.py tools/lara2.py tools/tr2pc.py $(LARA2) tools/ps1art.py tools/lightfix.py tools/itemtables.py tools/texart.py tools/diet.py tools/trsat.py tools/trpsx.py tools/sfx.py tools/meshstore.py \
 		tools/facepack.py tools/crystalart.py tools/viewfaces.py tools/waterline.py tools/links.py $$(if $$(filter $$*,$(PLANE_LEVELS)),tools/planepack.py) build/planes/$$* $$(wildcard saturn/plane_paint/$$*.txt) $$(wildcard saturn/wall_cuts/$$*.txt) $$(wildcard saturn/view_faces/$$*.txt) $$(wildcard saturn/face_splits/$$*.txt) $$(wildcard saturn/static_trims/$$*.txt) $$(wildcard saturn/static_parts/$$*.txt) $$(wildcard saturn/wall_fixes/$$*.txt) $$(wildcard saturn/no_fast/$$*.txt) $$(wildcard saturn/mips/$$*.txt saturn/mips/$$*/*.png) $$(wildcard saturn/ps1_gaps/$$*.txt) $(wildcard saturn/ps1_gaps/LARA.txt) $$(wildcard tools/mesh_edits/$$*/*.json) \
 		openlara/common.h saturn/vram.h saturn/sound.h build/planes/header_numbers $(DISC)/filelist.txt $(wildcard $(PSXDATA)/*.PSX) \
 		build/data/object_art build/data/switches | check-python
@@ -509,7 +514,7 @@ build/data/%.made: $$(if $$(wildcard build/data/$$*.PKD),,FORCE) \
 # (saturn/lights/<level>.json, tools/lightfix.py) go on that light. The game's Lighting choice,
 # on its Gamma item, is between the two sets (saturn/os.cpp).
 build/data_ps1/%.made: $$(if $$(wildcard build/data_ps1/$$*.PKD),,FORCE) \
-		tools/pack_level.py tools/ps1art.py tools/texart.py tools/diet.py tools/trsat.py tools/trpsx.py tools/sfx.py tools/meshstore.py \
+		tools/pack_level.py tools/braid.py tools/lara2.py tools/tr2pc.py $(LARA2) tools/ps1art.py tools/texart.py tools/diet.py tools/trsat.py tools/trpsx.py tools/sfx.py tools/meshstore.py \
 		tools/facepack.py tools/crystalart.py tools/viewfaces.py tools/waterline.py tools/links.py $$(if $$(filter $$*,$(PLANE_LEVELS)),tools/planepack.py) build/planes/$$* $$(wildcard saturn/plane_paint/$$*.txt) $$(wildcard saturn/wall_cuts/$$*.txt) $$(wildcard saturn/view_faces/$$*.txt) $$(wildcard saturn/face_splits/$$*.txt) $$(wildcard saturn/static_trims/$$*.txt) $$(wildcard saturn/static_parts/$$*.txt) $$(wildcard saturn/wall_fixes/$$*.txt) $$(wildcard saturn/no_fast/$$*.txt) $$(wildcard saturn/mips/$$*.txt saturn/mips/$$*/*.png) $$(wildcard saturn/ps1_gaps/$$*.txt) $(wildcard saturn/ps1_gaps/LARA.txt) $$(wildcard tools/mesh_edits/$$*/*.json) \
 		tools/lightfix.py tools/cornerfit.py $$(wildcard saturn/lights/$$*.json) \
 		tools/itemtables.py build/planes/object_curve $$(wildcard saturn/item_lights/$$*.txt) \
@@ -521,7 +526,7 @@ build/data_ps1/%.made: $$(if $$(wildcard build/data_ps1/$$*.PKD),,FORCE) \
 # Anti-Crunch choice, on its Gamma item under Lighting at Remix (saturn/os.cpp). Each file is the size of
 # the second set's, so a level takes the same RAM and VRAM either way.
 build/data_anti/%.made: $$(if $$(wildcard build/data_anti/$$*.PKD),,FORCE) \
-		tools/pack_level.py tools/ps1art.py tools/texart.py tools/diet.py tools/trsat.py tools/trpsx.py tools/sfx.py tools/meshstore.py \
+		tools/pack_level.py tools/braid.py tools/lara2.py tools/tr2pc.py $(LARA2) tools/ps1art.py tools/texart.py tools/diet.py tools/trsat.py tools/trpsx.py tools/sfx.py tools/meshstore.py \
 		tools/facepack.py tools/crystalart.py tools/viewfaces.py tools/waterline.py tools/links.py $$(if $$(filter $$*,$(PLANE_LEVELS)),tools/planepack.py) build/planes/$$* $$(wildcard saturn/plane_paint/$$*.txt) $$(wildcard saturn/wall_cuts/$$*.txt) $$(wildcard saturn/view_faces/$$*.txt) $$(wildcard saturn/face_splits/$$*.txt) $$(wildcard saturn/static_trims/$$*.txt) $$(wildcard saturn/static_parts/$$*.txt) $$(wildcard saturn/wall_fixes/$$*.txt) $$(wildcard saturn/no_fast/$$*.txt) $$(wildcard saturn/mips/$$*.txt saturn/mips/$$*/*.png) $$(wildcard saturn/ps1_gaps/$$*.txt) $(wildcard saturn/ps1_gaps/LARA.txt) $$(wildcard tools/mesh_edits/$$*/*.json) \
 		tools/lightfix.py tools/cornerfit.py $$(wildcard saturn/lights/$$*.json) \
 		tools/itemtables.py build/planes/object_curve $$(wildcard saturn/item_lights/$$*.txt) \
@@ -532,7 +537,7 @@ build/data_anti/%.made: $$(if $$(wildcard build/data_anti/$$*.PKD),,FORCE) \
 # The second set again on hue rows (tools/pack_hue.py, tools/huerows.py): its Multiply Light choice, under
 # Anti-Crunch. More of VDP1's memory and 15.4 KB of high work RAM than the second set, in every level.
 build/data_hue/%.made: $$(if $$(wildcard build/data_hue/$$*.PKD),,FORCE) \
-		tools/pack_hue.py tools/huerows.py tools/planehue.py tools/planepack.py tools/pack_level.py tools/ps1art.py tools/texart.py tools/diet.py tools/trsat.py tools/trpsx.py tools/sfx.py tools/meshstore.py \
+		tools/pack_hue.py tools/huerows.py tools/planehue.py tools/planepack.py tools/pack_level.py tools/braid.py tools/lara2.py tools/tr2pc.py $(LARA2) tools/ps1art.py tools/texart.py tools/diet.py tools/trsat.py tools/trpsx.py tools/sfx.py tools/meshstore.py \
 		tools/facepack.py tools/crystalart.py tools/viewfaces.py tools/waterline.py tools/links.py build/planes/$$* $$(wildcard saturn/plane_paint/$$*.txt) $$(wildcard saturn/wall_cuts/$$*.txt) $$(wildcard saturn/view_faces/$$*.txt) $$(wildcard saturn/face_splits/$$*.txt) $$(wildcard saturn/static_trims/$$*.txt) $$(wildcard saturn/static_parts/$$*.txt) $$(wildcard saturn/wall_fixes/$$*.txt) $$(wildcard saturn/no_fast/$$*.txt) $$(wildcard saturn/mips/$$*.txt saturn/mips/$$*/*.png) $$(wildcard saturn/ps1_gaps/$$*.txt) $(wildcard saturn/ps1_gaps/LARA.txt) $$(wildcard tools/mesh_edits/$$*/*.json) \
 		tools/lightfix.py tools/cornerfit.py $$(wildcard saturn/lights/$$*.json) \
 		tools/itemtables.py build/planes/object_curve $$(wildcard saturn/item_lights/$$*.txt) \

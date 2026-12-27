@@ -5,6 +5,7 @@
 #include "item.h"
 #include "camera.h"
 #include "inventory.h"
+#include "braid.h"
 
 #define LARA_STATES(E) \
     E( STATE_WALK         ) \
@@ -4191,6 +4192,7 @@ struct Lara : ItemObj
         }
 
         drawModel(this);
+        braidDraw(this, extraL);
 
         animIndex = tmpAnimIndex;
         frameIndex = tmpFrameIndex;

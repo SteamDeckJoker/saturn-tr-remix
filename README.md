@@ -140,6 +140,15 @@ video at several settings, which takes about 15 minutes on 16 cores; later build
 the encodes in `build/fmv/cache` (2.2 GB). The videos add a 212 MB track to the disc,
 and the disc runs about 56 minutes.
 
+## Lara's braid
+
+Lara has a braid that swings with her moves, the fall and the water (`openlara/braid.h`,
+`tools/braid.py`), in every level and cutscene. With the PC's Tomb Raider 2 at hand, her hairline,
+the back of her head and her rounder torso are that game's, in the Saturn's own colours
+(`tools/lara2.py`): put its first level at
+`external_resources/tomb_raider_resources/Tomb-Raider-2/01-Great-Wall.TR2` (or `WALL.TR2`, straight in
+`tomb_raider_resources`) before `make disc`. Without it the build shapes the head for the braid by itself.
+
 ### If make can't find ffmpeg
 
 [What you need](#what-you-need) has the commands that install it. Without the PlayStation

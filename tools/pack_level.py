@@ -94,6 +94,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import braid  # noqa: E402
 import crystalart  # noqa: E402
 import diet  # noqa: E402
 import facepack  # noqa: E402
@@ -2376,8 +2377,7 @@ class Packer:
             if color not in self.face_colour:
                 if self.ps1_art and not hasattr(self, "ps1_flat"):
                     self.ps1_flat = ps1art.flat_colours(self.ps1_art)
-                c = ps1art.flat(self.ps1_flat, color) if self.ps1_art else color
-                self.face_colour[color] = ps1art.lit(c | 0x8000, BASE_LIGHT) & 0x7FFF | (color & 0x8000)
+                self.face_colour[color] = flat_colour(color, self.ps1_flat if self.ps1_art else None)
             color = self.face_colour[color]
         if color not in self.palette:
             if len(self.palette) == 256:
@@ -3418,6 +3418,15 @@ def ps1_light(lvl, psx):
           f"{other} lit otherwise on the Saturn keep theirs")
 
 
+def flat_colour(color, ps1_flat):
+    """A mesh's flat colour as the level's palette takes it: the PlayStation's (ps1_flat, its flat_colours;
+    None: the Saturn's own), and at the base light."""
+    if not ps1_flat and BASE_LIGHT is None:
+        return color
+    c = ps1art.flat(ps1_flat, color) if ps1_flat else color
+    return ps1art.lit(c | 0x8000, BASE_LIGHT) & 0x7FFF | (color & 0x8000)
+
+
 def ps1_objects(lvl, psx):
     """The objects', sprites' and inventory items' colour tables the PlayStation's (tools/ps1art.py;
     psx None: the Saturn's own), and at the base light."""
@@ -3898,6 +3907,8 @@ def main():
         ps1_art = trpsx.load(sys.argv[4], name)
     if ps1_art or BASE_LIGHT is not None:
         ps1_objects(lvl, ps1_art)
+    ps1_flat = ps1art.flat_colours(ps1_art) if ps1_art else None
+    braid.add(lvl, lambda c: flat_colour(c, ps1_flat))
     packer = Packer(lvl, sounds, os.environ.get("OBJECT_ART") == "1", ps1_art)
     data = packer.crystal_rings(packer.pack())
     planepack.write_art(os.path.splitext(out_path)[0], lvl, packer.textures, plane_tiles)
