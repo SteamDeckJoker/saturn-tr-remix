@@ -101,7 +101,7 @@ from the USA one starts on PAL Saturns too (tried in Mednafen only).
 
 ## With or without the PlayStation disc
 
-The disc changes the sound effects and the videos, and adds the Remixed version. The
+The disc changes the sound effects and the videos, and adds the Remixed looks. The
 levels' textures and meshes in the Saturn's colours are byte for byte the same either way.
 
 | | Sound effect samples | Videos |
@@ -109,20 +109,27 @@ levels' textures and meshes in the Saturn's colours are byte for byte the same e
 | With | The PlayStation's, at 11025 Hz | The PlayStation's pictures, re-encoded for the Saturn in 24-bit colour, with the Saturn's own sound |
 | Without | The retail Saturn's: 5512.5 Hz, or 2500 Hz for 56 of the sounds | The retail Saturn's |
 
-With the PlayStation disc every level is on the disc a second time, for the Remixed version, and
-the options ring's Graphics item (the sunglasses) has a Version row, changed with left and right:
+## The Graphics options
 
-- **Original**: the Saturn's game, its colours, its light and its Lara.
-- **Remixed** (the first choice): the PlayStation's pictures for the rooms and its colours for
-  everything else; light that multiplies them as the PlayStation's does, where the Saturn's shading
-  adds to them, which turns its walls yellower (`tools/huerows.py`, Multiply Light); the crunch
-  lab's smoother room textures (`tools/texart.py`, Anti-Crunch); Lara's braid and shape (below),
-  her top in the Saturn's green; and, as in Tomb Raider 2, the next enemy targeted when hers dies
-  with the fire button still held.
+Three rows of the options ring's Graphics item (the sunglasses) change the game, left and right, each free of
+the others and saved with the game:
 
-The next level loaded has the choice, which a line under the row says until then, and it is saved
-with the game. Remixed takes 15 KB more of work RAM than Original. `make disc HUE_ROWS=0` leaves
-the multiplied light out of it.
+- **Targeting**: with *Auto Change* (the first choice) the next enemy is targeted when hers dies with the fire
+  button still held, as in Tomb Raider 2; with *Manual Change* the button must be let go first, as in the original.
+  It takes effect at once.
+- **Visual Enhancements**, only with the PlayStation disc:
+  - *Original*: the Saturn's textures, colours and light.
+  - *Remixed* (the first choice): the PlayStation's pictures for the rooms, its light and its colours for everything
+    else but Lara's top, which keeps the Saturn's green, and the crunch lab's smoother room textures
+    (`tools/texart.py`, Anti-Crunch).
+  - *Remixed+*: the same with light that multiplies the colours as the PlayStation's does, where the Saturn's shading
+    adds to them (`tools/huerows.py`, Multiply Light). It takes 15 KB more of work RAM. `make disc HUE_ROWS=0`
+    leaves it out.
+- **Appearance**: Lara as in *Tomb Raider*, the Saturn's own model, or as in *Tomb Raider II* (the first choice), with
+  the braid and shape [below](#laras-braid).
+
+The next level loaded has the last two, which a line under them says until then: the disc has the levels once for each
+look with each Lara (`LEVEL_SETS` in the Makefile).
 
 Every level has all its sounds either way. A few cutscene sounds stay the Saturn's in
 both, as the PlayStation disc has none for them. A disc built without it has so far
@@ -136,11 +143,11 @@ videos instead. The game is built with one video player or the other, never both
 a change between them means a full rebuild. The first build encodes every
 video at several settings, which takes about 15 minutes on 16 cores; later builds reuse
 the encodes in `build/fmv/cache` (2.2 GB). The videos add a 212 MB track to the disc,
-and the disc runs about 56 minutes.
+and the disc runs about 65 minutes.
 
 ## Lara's braid
 
-In the Remixed version Lara has a braid that swings with her moves, the fall and the water
+With Appearance at Tomb Raider II Lara has a braid that swings with her moves, the fall and the water
 (`openlara/braid.h`, `tools/braid.py`), in every level and cutscene. With the PC's Tomb Raider 2 at hand, her hairline,
 the back of her head and her rounder torso are that game's, in the Saturn's own colours
 (`tools/lara2.py`): put its first level at

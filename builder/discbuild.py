@@ -50,15 +50,17 @@ PAYLOAD = os.path.join(HERE, "payload")
 LEVELS = ("TITLE GYM LEVEL1 LEVEL2 LEVEL3A LEVEL3B LEVEL4 LEVEL5 LEVEL6 LEVEL7A LEVEL7B "
           "LEVEL8A LEVEL8B LEVEL8C LEVEL10A LEVEL10B LEVEL10C CUT1 CUT2 CUT3 CUT4").split()
 LEVEL_FILES = ("PKD", "TEX", "SUB", "SFX", "ITX", "MSH")
-# the Makefile's second set, the levels in the PlayStation's colours: all but the sound
-PS1_LEVEL_FILES = ("PKD", "TEX", "SUB", "ITX", "MSH")
+# the Makefile's other sets (LEVEL_SETS): all but the sound
+SET_FILES = ("PKD", "TEX", "SUB", "ITX", "MSH")
 # the Makefile's PICTURES, VIDEOS and DEMOS: taken from the retail disc as they are
 PICTURES = "USATIT USAOPT GYM224 AZTEC224 GREEK224 EGYPT224 ATLAN224 EIDOS224 CRED224 ENDPG224".split()
 VIDEOS = "CORELOGO CAFE MANSION SNOW LIFT VISION CANYON PYRAMID PRISON END".split()
 DEMOS = "LEVEL2 LEVEL3A".split()     # the Makefile's: the attract demos' pad input
 # the test builds' switches the tools read from the environment: none of them in a player's disc
 SWITCHES = ("LARA_START", "ITEMS_AT", "START_TRIGGER", "TRIGGER_AT", "SHIMMERS", "PLANES", "PLANE_LIGHT",
-            "OBJECT_ART", "DIET", "VINE_MERGE", "CRUNCH_LAB", "PS1_PALETTE", "PS1_LIGHTING")
+            "OBJECT_ART", "DIET", "VINE_MERGE", "CRUNCH_LAB", "PS1_PALETTE", "PS1_LIGHTING", "BRAID")
+# the data track's length with those sets on it, the retail videos too (the Makefile's GAME_DATA_SECTORS)
+DATA_SECTORS = 150000
 SECTOR = 2048
 USER_AT = {"MODE1/2352": (2352, 16), "MODE2/2352": (2352, 24), "MODE1/2048": (2048, 0)}
 
@@ -265,16 +267,16 @@ def check_ps1(path):
 
 # --- the build --------------------------------------------------------------
 
-def pack_level(level, data_dir, out_dir, psx_dir, ps1_colours=False, crunch=False):
-    """One level packed by tools/pack_level.py, in a worker process: its report. With ps1_colours, in the
-    PlayStation's palette and light (the packer's PS1_PALETTE and PS1_LIGHTING); with crunch too, its room
-    textures the crunch lab's (CRUNCH_LAB): the game's Remixed version."""
+def pack_level(level, data_dir, out_dir, psx_dir, remixed=False, lara2=False):
+    """One level packed by tools/pack_level.py, in a worker process: its report. With remixed, in the
+    PlayStation's palette and light (the packer's PS1_PALETTE and PS1_LIGHTING), its room textures the crunch
+    lab's (CRUNCH_LAB); with lara2, Lara with her braid and its shapes (BRAID)."""
     for k in SWITCHES:
         os.environ.pop(k, None)
-    if ps1_colours:
-        os.environ.update(PS1_PALETTE="1", PS1_LIGHTING="1")
-    if crunch:
-        os.environ.update(CRUNCH_LAB="1")
+    if remixed:
+        os.environ.update(PS1_PALETTE="1", PS1_LIGHTING="1", CRUNCH_LAB="1")
+    if not lara2:
+        os.environ.update(BRAID="0")
     sys.argv = [os.path.join(TOOLS, "pack_level.py"), data_dir, level, os.path.join(out_dir, level + ".PKD")]
     if psx_dir:
         sys.argv.append(psx_dir)
@@ -305,7 +307,7 @@ def build(saturn, ps1, out, say=print, step=lambda done, total: None, detail=Non
     if os.path.exists(work):
         shutil.rmtree(work)
     os.makedirs(work)
-    total = 3 + len(LEVELS) + (1 + len(LEVELS) if ps1 else 0)
+    total = 3 + 2 * len(LEVELS) + (1 + 2 * len(LEVELS) if ps1 else 0)
     done = 0
 
     def advance(text=None):
@@ -330,20 +332,21 @@ def build(saturn, ps1, out, say=print, step=lambda done, total: None, detail=Non
             advance(f"PlayStation disc: {known['ps1']['name']}, its sound effects and colours taken")
 
         data_dir = os.path.join(work, "disc", "DATA")
-        levels = os.path.join(work, "levels")
-        os.makedirs(levels)
-        ps1_levels = os.path.join(work, "levels_ps1")
-        sets = [(levels, False, False, "")]
+        # the Makefile's LEVEL_SETS but Remixed+: the disc's folder, Remixed, Tomb Raider II's Lara
+        sets = [("DATA", False, False, ""), ("DATATR2", False, True, " with Tomb Raider II's Lara")]
         if ps1:
-            os.makedirs(ps1_levels)
-            sets.append((ps1_levels, True, True, " for the Remixed version"))
+            sets += [("PS1DATA", True, False, " for Remixed"),
+                     ("PS1TR2", True, True, " for Remixed with Tomb Raider II's Lara")]
+        folders = {name: os.path.join(work, "levels_" + name.lower()) for name, *_ in sets}
+        for folder in folders.values():
+            os.makedirs(folder)
         say(f"Packing the {len(LEVELS)} levels: textures, meshes, rooms and sounds"
-            + (", then again for the Remixed version" if ps1 else ""))
+            + f", {len(sets)} times, for each look and Lara")
         n = workers or max(1, min(os.cpu_count() or 1, 6))
         # spawned, as Windows always does: forking the window's process, threads and all, isn't safe on Linux
         with concurrent.futures.ProcessPoolExecutor(n, mp_context=multiprocessing.get_context("spawn")) as pool:
-            jobs = {pool.submit(pack_level, lv, data_dir, folder, psx_dir, colours, crunch): (lv, what)
-                    for folder, colours, crunch, what in sets for lv in LEVELS}
+            jobs = {pool.submit(pack_level, lv, data_dir, folders[name], psx_dir, remixed, lara2): (lv, what)
+                    for name, remixed, lara2, what in sets for lv in LEVELS}
             for i, job in enumerate(concurrent.futures.as_completed(jobs), 1):
                 detail(job.result().strip())
                 advance(f"  {jobs[job][0]} packed{jobs[job][1]} ({i} of {len(jobs)})")
@@ -351,22 +354,19 @@ def build(saturn, ps1, out, say=print, step=lambda done, total: None, detail=Non
         say("Writing the disc")
         entries = ["0MAIN.BIN=" + os.path.join(PAYLOAD, "0MAIN.BIN")]
         entries += [f"{t}=" + os.path.join(PAYLOAD, t) for t in ("ABS.TXT", "BIB.TXT", "CPY.TXT")]
-        entries += [f"DATA/{lv}.{e}=" + os.path.join(levels, f"{lv}.{e}") for lv in LEVELS for e in LEVEL_FILES]
         with open(os.path.join(HERE, "saturn", "planes.txt")) as f:   # the Makefile's PLANE_LEVELS
             planes = re.findall(r"^LEVEL[0-9A-Z]*", f.read(), re.M)
-        entries += [f"DATA/{lv}.{e}=" + os.path.join(levels, f"{lv}.{e}") for lv in planes for e in ("PLC", "PLN")]
-        if ps1:     # the Makefile's order: the second set after the first's planes
-            entries += [f"PS1DATA/{lv}.{e}=" + os.path.join(ps1_levels, f"{lv}.{e}")
-                        for lv in LEVELS for e in PS1_LEVEL_FILES]
-            entries += [f"PS1DATA/{lv}.{e}=" + os.path.join(ps1_levels, f"{lv}.{e}")
-                        for lv in planes for e in ("PLC", "PLN")]
+        for name, folder in folders.items():    # the Makefile's order: each set's planes after its levels
+            entries += [f"{name}/{lv}.{e}=" + os.path.join(folder, f"{lv}.{e}")
+                        for lv in LEVELS for e in (LEVEL_FILES if name == "DATA" else SET_FILES)]
+            entries += [f"{name}/{lv}.{e}=" + os.path.join(folder, f"{lv}.{e}") for lv in planes for e in ("PLC", "PLN")]
         entries += [f"BINDATA/{p}.BIN=" + os.path.join(work, "disc", "BINDATA", p + ".BIN") for p in PICTURES]
         entries += [f"DEMODATA/{d}.DEM=" + os.path.join(work, "disc", "DEMODATA", d + ".DEM") for d in DEMOS]
         entries += [f"FMV/{v}.CPK=" + os.path.join(work, "disc", "FMV", v + ".CPK") for v in VIDEOS]
         cue = rip.cue_in(os.path.join(work, "audio"))
         mkdisc = os.path.join(TOOLS, "mkdisc.py")
         sys.argv = [mkdisc, "--ip", os.path.join(work, "disc", "IP.BIN"), "--cue", cue, "--out", out,
-                    "--name", "tomb"] + entries
+                    "--name", "tomb", "--data-sectors", str(DATA_SECTORS)] + entries
         report = io.StringIO()
         with contextlib.redirect_stdout(report):
             runpy.run_path(mkdisc, run_name="__main__")

@@ -18,11 +18,11 @@ reads what os.cpp took for it:
 Before that, the program's own high work RAM from its ELF: code and data,
 bss (its biggest buffers), the arena and the stack.
 
-    ramaudit.py [--build build/ramaudit] [--top 12] [--ps1] [--pictures DIR] [LEVEL ...]
+    ramaudit.py [--build build/ramaudit] [--top 12] [--ps1 [2]] [--pictures DIR] [LEVEL ...]
 
---ps1 loads each level in the Remixed version (the disc's second set of level
-files); without it in the Original (gPs1ColoursWanted set before the loads
-either way).
+--ps1 loads each level in Remixed, --ps1 2 in Remixed+; without it in the
+Original (gPs1ColoursWanted set before the loads either way). Lara is Tomb
+Raider II's, whose meshes are the bigger.
 --pictures: a picture of each level a moment after it starts, DIR/LEVEL.png.
 
 The build is made first (make BUILD=... START_LEVEL=LVL_TR1_GYM disc).
@@ -86,7 +86,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--build', default='build/ramaudit')
     ap.add_argument('--top', type=int, default=12)
-    ap.add_argument('--ps1', action='store_true', help="the levels in the PlayStation's colours")
+    ap.add_argument('--ps1', nargs='?', type=int, const=1, default=0, choices=(0, 1, 2),
+                    help="the levels in Remixed, or with 2 in Remixed+")
     ap.add_argument('--pictures')
     ap.add_argument('levels', nargs='*', default=LEVELS)
     args = ap.parse_args()
@@ -149,7 +150,7 @@ def main():
             if args.pictures:
                 med.send(f"screenshot {os.path.abspath(args.pictures).replace(os.sep, '/')}/{name}.png", 'screenshot', 30)
             from_dir = med.read(struct.unpack('>I', med.read(level_dir, 4))[0], 12).split(b'/')[0].decode('latin1')
-            if from_dir != ('PS1DATA' if args.ps1 else 'DATA'):
+            if from_dir != ('DATATR2', 'PS1TR2', 'HUETR2')[args.ps1]:
                 print(f"  {name:8s} loaded from {from_dir}: the disc has not the set asked for?", flush=True)
                 continue
             high = struct.unpack('>I', med.read(high_free, 4))[0] - arena_start

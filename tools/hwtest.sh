@@ -243,15 +243,18 @@ make levels OBJECT_ART=$art     # every level in that art, before the start's
 FINE_LIGHT=$fine FINE_STEPS=$steps PS1_PALETTE=0 PS1_LIGHTING=0 BRAID=0 LARA_START=$start START_TRIGGER=${trigger:-} ITEMS_AT=${place:-} CREATURES_AS=${creatures:-} TRIGGER_AT=${wake:-} OBJECT_ART=$art python -I tools/pack_level.py \
     ${ER:-external_resources}/disc/files/DATA $level build/data/$level.PKD \
     ${ER:-external_resources}/ps1/files/files/PSXDATA
-# REMIX=1: the spot in the game's Remixed version, the disc's second set of levels; without it in the
-# Original, the first set (the game's own start is Remixed). Not PS1: a shell that isn't interactive
+# The set the game loads the spot from (the Makefile's LEVEL_SETS): REMIX=1 the one of Remixed, REMIX=2 of Remixed+;
+# without it Original's (the game's own start is Remixed). Lara is Tomb Raider II's in each. Not PS1: a shell that isn't interactive
 # drops PS1, its prompt, from what it's given.
-if [ "${REMIX:-0}" = 1 ]; then
-    make build/data_ps1/$level.made
-    CRUNCH_LAB=1 HUE_CURVE=ps1 FINE_LIGHT=$fine FINE_STEPS=$steps LARA_START=$start START_TRIGGER=${trigger:-} ITEMS_AT=${place:-} CREATURES_AS=${creatures:-} TRIGGER_AT=${wake:-} python -I tools/pack_hue.py \
-        ${ER:-external_resources}/disc/files/DATA $level build/data_ps1/$level.PKD \
-        ${ER:-external_resources}/ps1/files/files/PSXDATA
-fi
+case ${REMIX:-0} in
+    0) set=data_tr2 packer=pack_level.py remix_lab=$lab remix_palette=0 remix_lighting=0 ;;
+    1) set=data_ps1_tr2 packer=pack_level.py remix_lab=1 remix_palette=$palette remix_lighting=$lighting ;;
+    2) set=data_hue_tr2 packer=pack_hue.py remix_lab=1 remix_palette=$palette remix_lighting=$lighting ;;
+esac
+make build/$set/$level.made
+CRUNCH_LAB=$remix_lab PS1_PALETTE=$remix_palette PS1_LIGHTING=$remix_lighting HUE_CURVE=ps1 FINE_LIGHT=$fine FINE_STEPS=$steps LARA_START=$start START_TRIGGER=${trigger:-} ITEMS_AT=${place:-} CREATURES_AS=${creatures:-} TRIGGER_AT=${wake:-} python -I tools/$packer \
+    ${ER:-external_resources}/disc/files/DATA $level build/$set/$level.PKD \
+    ${ER:-external_resources}/ps1/files/files/PSXDATA
 # RELEASE=1: the release's own program at the spot, no HW_LOG (no overlay, chords or boot log), for a level
 # a debug build can't load (Tomb of Tihocan: its high RAM)
 log=HW_LOG=1
@@ -262,15 +265,13 @@ if [ "${MEASURE:-0}" = 1 ]; then
     # the release's own layout, measuring (tools/relmeasure.py): no test code, the boot taken to the level, Lara
     # turned to the spot's heading; the release's lighting (Remix) only
     [ "${REMIX:-0}" = 1 ] || { echo "hwtest.sh: MEASURE=1 needs REMIX=1 (the release starts at Remix)"; exit 1; }
-    touch build/data_ps1/$level.made
+    touch build/$set/$level.made
     make disc MEASURE=1 MEASURE_LEVEL=$id MEASURE_YAW=$yaw OBJECT_ART=$art
-    touch -d 2000-01-01 build/data_ps1/$level.made
-elif [ "${REMIX:-0}" = 1 ]; then
-    touch build/data_ps1/$level.made
-    make disc START_LEVEL=$id START_YAW=$yaw $log OBJECT_ART=$art START_LIGHTING=1
-    touch -d 2000-01-01 build/data_ps1/$level.made
+    touch -d 2000-01-01 build/$set/$level.made
 else
-    make disc START_LEVEL=$id START_YAW=$yaw $log OBJECT_ART=$art START_LIGHTING=0
+    touch build/$set/$level.made
+    make disc START_LEVEL=$id START_YAW=$yaw $log OBJECT_ART=$art START_LIGHTING=${REMIX:-0}
+    touch -d 2000-01-01 build/$set/$level.made
 fi
 
 # the level packed with the test's start dated older than what it is made
