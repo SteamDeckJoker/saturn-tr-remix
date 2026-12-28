@@ -2523,7 +2523,9 @@ enum StringID {
     , STR_OPT_DETAIL_GAMMA
     , STR_OPT_DETAIL_FPS
     , STR_OPT_DETAIL_FILTER
-    , STR_OPT_DETAIL_VERSION
+    , STR_OPT_DETAIL_VISUAL
+    , STR_OPT_DETAIL_APPEARANCE
+    , STR_OPT_DETAIL_TARGETING
     , STR_OPT_DETAIL_NEXT_LOAD
     , STR_OPT_DETAIL_SHADOWS
     , STR_OPT_DETAIL_WATER
@@ -2811,7 +2813,7 @@ struct Progress
     StartInfo starts[LVL_MAX];
     uint8 position;
     uint8 bonus;        // the game finished: the bonus game (retail's 0x06092491, saved with the rest)
-    uint8 ps1Colours;   // gPs1ColoursWanted as the game was saved, in bit 0 (older saves have more in the others)
+    uint8 ps1Colours;   // Visual Enhancements, Appearance and Targeting as the game was saved (game.h SAVED_PS1, ...)
     uint8 shadows;      // gShadowsOriginal (bit 0) and gResolutionTall (bit 1) as the game was saved
 };
 
@@ -2861,19 +2863,23 @@ extern Sphere gSpheres[2][MAX_SPHERES];
 
 extern int32 gGamma;            // the options' Gamma, -127..127, the screen's colour offset (retail's 0x060627a0), not saved
 extern int32 gControlMethod;    // the Controls page's, 0..2 (retail's 0x060637f0), not saved
-// The version played, the Graphics item's Version, where the disc has both (osPs1Colours): Original (0), the
-// Saturn's game, or Remixed (1), the levels in the PlayStation's colours and light with the crunch lab's room
-// textures (Anti-Crunch, tools/texart.py) and the light multiplied (Multiply Light, tools/huerows.py), Lara with her
-// braid and TR2's shapes (openlara/braid.h), and the next enemy targeted when hers dies (openlara/lara.h). The
+// The Graphics item's Visual Enhancements, as far as the disc has them (osPs1Colours): Original (0), the
+// Saturn's colours and light; Remixed (1), the PlayStation's, with the crunch lab's room textures (Anti-Crunch,
+// tools/texart.py); Remixed+ (2), that with the light multiplied too (Multiply Light, tools/huerows.py). The
 // choice, saved with the game, and what the level loaded has, which is the choice as it was when it loaded.
 extern uint8 gPs1ColoursWanted;
 extern uint8 gPs1Colours;
+// Its Appearance, the same way: Lara as in Tomb Raider (0), or with Tomb Raider II's shapes and braid (1,
+// tools/lara2.py, openlara/braid.h).
+extern uint8 gLara2Wanted;
+extern uint8 gLara2;
+extern uint8 gAutoTarget;           // its Targeting, at once: the next enemy targeted when hers dies (lara.h)
 extern uint8 gShadowsOriginal;      // the Graphics item's Shadows: retail's solid black, not every other pixel of it
 extern uint8 gResolutionTall;       // the Graphics item's Resolution: 240 lines, not the original's 224
-// the Graphics items changed since power-on (GRAPHICS_VERSION, ...): a load keeps the player's choice for those
+// the Graphics items changed since power-on (GRAPHICS_VISUAL, ...): a load keeps the player's choice for those
 // and takes the saved game's for the rest
 extern uint8 gGraphicsChanged;
-enum { GRAPHICS_VERSION = 1, GRAPHICS_SHADOWS = 2, GRAPHICS_RESOLUTION = 4 };
+enum { GRAPHICS_VISUAL = 1, GRAPHICS_SHADOWS = 2, GRAPHICS_RESOLUTION = 4, GRAPHICS_APPEARANCE = 8, GRAPHICS_TARGETING = 16 };
 extern SaveFile gSaveFile;
 
 extern int32 gCurTrack;
@@ -3346,7 +3352,7 @@ void osGameComplete();
 void osDrawDebug(); // the platform's debug menu and lines, and the fps counter, over the game
 #endif
 void osSetGamma(int32 gamma);   // the screen's colour offsets on gGamma
-bool osPs1Colours();            // the disc has the Remixed levels too
+int32 osPs1Colours();           // the most gPs1Colours can be with this disc's levels
 void osDimTitle(bool dim);      // the title's picture dimmed under the Controls page
 void osFadeOut();               // the frame shown to black, returning when it is
 bool osCheckSave();

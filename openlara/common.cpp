@@ -11,10 +11,13 @@ EWRAM_DATA TargetInfo tinfo;
 EWRAM_DATA int32 gGamma;
 EWRAM_DATA int32 gControlMethod;
 #ifndef START_LIGHTING
-#define START_LIGHTING 1    // Remixed, where the disc has it; a test's build may start at Original (0)
+#define START_LIGHTING 1    // Remixed, where the disc has it; a test's build may start at Original (0) or Remixed+ (2)
 #endif
 EWRAM_DATA uint8 gPs1ColoursWanted = START_LIGHTING;    // till a saved game's is loaded
 EWRAM_DATA uint8 gPs1Colours;
+EWRAM_DATA uint8 gLara2Wanted = 1;
+EWRAM_DATA uint8 gLara2;
+EWRAM_DATA uint8 gAutoTarget = 1;
 EWRAM_DATA uint8 gShadowsOriginal;
 #ifndef START_TALL
 #define START_TALL 0        // the original's 224 lines; a test's build may start at 240 (1)

@@ -42,22 +42,26 @@ uint32 osLowLeft()
     return LOW_LEVEL_TOP - uint32(gLowFree);
 }
 
-// A level's files but its sound are on the disc twice where its builder had the PlayStation's
-// levels: in DATA the Original's, and in PS1DATA the Remixed version's (common.h gPs1Colours; the
-// Makefile's build/data_ps1). A level loads from one of them whole (gLevelDir).
-#define PS1_DIR     "PS1DATA/"
+// A level's files but its sound are on the disc once for each look its builder could make and each of its
+// two Laras (common.h gPs1Colours, gLara2; the Makefile's LEVEL_SETS). A level loads from one of these
+// folders whole (gLevelDir).
+static const char* const LEVEL_DIRS[][2] = {
+    { "DATA/",      "DATATR2/" },   // Original
+    { "PS1DATA/",   "PS1TR2/"  },   // Remixed
+    { "HUEDATA/",   "HUETR2/"  },   // Remixed+
+};
 static const char* gLevelDir;   // the set the level loaded came from
 
-bool osPs1Colours()
+int32 osPs1Colours()
 {
-    static int8 have = -1;
-    if (have < 0)
+    static int8 best = -1;
+    if (best < 0)
     {
-        CdFile dir = { PS1_DIR, 0, 0 };
-        cdFindFiles("", &dir, 1, true);     // one look at the root
-        have = dir.lba != 0;
+        CdFile dirs[] = { { LEVEL_DIRS[1][0], 0, 0 }, { LEVEL_DIRS[2][0], 0, 0 } };
+        cdFindFiles("", dirs, 2, true);     // one look at the root
+        best = !dirs[0].lba ? 0 : !dirs[1].lba ? 1 : 2;
     }
-    return have;
+    return best;
 }
 
 int32 osGetSystemTimeMS()
@@ -109,12 +113,14 @@ bool osCheckSave()
     return backupExists(SAVE_FILE);
 }
 
+uint8 progressPs1Colours();     // game.h
+
 bool osSaveGame()
 {
     // the file: the game's header and progress, then its items, there
     // already (gSaveData), packed, the rest to SAVE_FILE_BYTES zeros
     uint32 used = sizeof(SaveFile) + gSaveGame.dataSize;
-    gProgress.ps1Colours = gPs1ColoursWanted;
+    gProgress.ps1Colours = progressPs1Colours();
     gProgress.shadows = uint8(gShadowsOriginal | gResolutionTall << 1);
     memcpy((void*)SAVE_AREA_ADDR, &gSaveFile, sizeof(SaveFile));
     // moved to the buffer's end, and packed from there to its start
@@ -148,18 +154,15 @@ bool osBackupOn()
     return backupOn();
 }
 
+// game.h's (not in common.h: the packer reads that, and would pack every level again)
+void progressGraphics();
+
 bool osLoadGame()
 {
     if (!osReadSave())
         return false;
 
-    if (!(gGraphicsChanged & GRAPHICS_VERSION))
-        gPs1ColoursWanted = gProgress.ps1Colours & 1;
-    if (!(gGraphicsChanged & GRAPHICS_SHADOWS))
-        gShadowsOriginal = gProgress.shadows & 1;
-    if (!(gGraphicsChanged & GRAPHICS_RESOLUTION))
-        gResolutionTall = gProgress.shadows >> 1 & 1;
-    renderShadows();
+    progressGraphics();
     gSkipVideo = true;
     return true;
 }
@@ -310,8 +313,8 @@ static void filesFind(const char* level)
         gFiles[i] = { names[i], 0, 0 };
     }
     cdFindFiles(gLevelDir, gFiles, FILE_COUNT);
-    if (gPs1Colours) {
-        cdFindFiles("DATA/", &gFiles[FILE_SFX], 1);     // every set's sound
+    if (gLevelDir != LEVEL_DIRS[0][0]) {
+        cdFindFiles(LEVEL_DIRS[0][0], &gFiles[FILE_SFX], 1);     // every set's sound
     }
 
     gBytesLoaded = gBytesTotal = 0;
@@ -438,8 +441,9 @@ const void* osLoadLevel(LevelID id)
     screenShow(loadingPicture(id), id == LVL_TR1_TITLE ? 352 : 320);
     screenBarStart();
     // the disc looked up here whatever is wanted, never from a menu: a lookup under CD music restarts it
-    gPs1Colours = osPs1Colours() && gPs1ColoursWanted;
-    gLevelDir = gPs1Colours ? PS1_DIR : "DATA/";
+    gPs1Colours = X_MIN(osPs1Colours(), gPs1ColoursWanted);
+    gLara2 = gLara2Wanted;
+    gLevelDir = LEVEL_DIRS[gPs1Colours][gLara2];
 
     filesFind(name);
     if (id == LVL_TR1_TITLE) {

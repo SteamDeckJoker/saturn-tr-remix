@@ -224,7 +224,7 @@ void osSetPalette(const uint16* palette) {}
 // (nothing loads it)
 static bool gHostSaved;
 void osSetGamma(int32) {}
-bool osPs1Colours() { return false; }
+int32 osPs1Colours() { return 0; }
 void osDimTitle(bool) {}
 void osFadeOut() {}
 bool osCheckSave() { return gHostSaved; }
@@ -882,6 +882,8 @@ int main(int argc, char** argv)
     gHostCpuState.slave = false;
     gHostCpuState.matrixPtr = gHostCpuState.matrixStack;
 
+    // AUTO_TARGET=1: Targeting at Auto Change; else as retail's, which the replays were made with
+    gAutoTarget = getenv("AUTO_TARGET") != NULL;
     if (getenv("DEMO")) {
         gDemo = true;     // DEMO=1: the level's attract demo plays, its input in place of the holds
     }

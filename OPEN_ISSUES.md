@@ -595,6 +595,16 @@ files (and PC TR1, which TRX plays) still have.
 - Fix committed with this entry: wait up to about 15 s of reads (`saturn/cd.cpp` `cdWaitPlaying`). Not yet heard in play; if the line is still cut, look for more lead between PLAY and the audio.
 - 2026-12-23: the larger cause is likely issue 459, the scene's camera starting 60 frames in, which ends it 2 s early.
 
+### 489. Atlantis: pulling an underwater lever plays its sound twice
+*Severity: audible · Confidence: confirmed (ours, retail Saturn and PlayStation) · Fix: done on branch `atlantis-lever`, the lever's own sounds dropped as issue 400's were; on main 2026-12-26, Alan's OK; not run on the Saturn*
+
+- Alan, 2026-12-26, playing on the Saturn: the pull sound came twice at an underwater lever of Atlantis after a save crystal. The photo's red panel is behind item 62 (room 29).
+- **Cause:** issue 400's fault in another object. Atlantis is the one level whose underwater lever (object 56) plays the pull, sound 61, itself: at frames 59 and 60 of its two pull animations. Lara's underwater pull (her animation 129) plays it at frame 58 in every level. Both discs' files have the same. The two play from different places, so neither the original's slots nor ours take them for one sound.
+- **Retail Saturn does it:** at item 55 (room 21) and item 62, Sound_Effect (`060236e0`) is asked for 61 by Lara (`060206f8`) and by the lever (`0600fa82`) 2 vblanks apart. The PlayStation's recorded sound at item 55 has the sample twice, 35 ms apart, the second match weak. Ours at item 55, from `gSlots`: two voices 2 vblanks apart.
+- **Other levers:** over the bot's runs of the levels with underwater levers (2, 4, 7A, 7B, 8A, 8C, 10B) and Natla's Mines, only Atlantis' two play twice; wall switches play once.
+- **Fix:** the packer's `switch_sounds` takes the underwater lever too. Only LEVEL10B's animation commands change by it. A disc started at item 62: one 61 on the pull, Lara's, then the door's 64. The bot's Atlantis run on the fixed level: one 61 at each of the two pulls.
+- **What goes with it:** item 55 is on a timer and springs back after about 49 s; the lever played 61 then as well, heard only with the camera under water and within 8,192 units. It is now silent, as every other lever's return is.
+
 ### 400. A switch pull plays its sound twice
 *PS1 gap (2026-12-05): the Saturn data plays the switch's own sounds at frame 0 of its animations, the PS1 at 20 and 17; Lara's play at 22 and 14. Both use a mode that ignores a repeat only from the same spot, so the Saturn's land about 22 frames (0.7 s) apart and the PS1's about 2. `psx-sounds` keeps the Saturn's frames.*
 *Severity: audible · Confidence: confirmed (retail Saturn, PlayStation and ours) · Fix: done on branch `mines-switch-falls`, the switch's own sounds dropped (the user's call, 2026-12-13)*
@@ -696,8 +706,34 @@ files (and PC TR1, which TRX plays) still have.
 - Seen in Mednafen beside the PlayStation (`tools/ps1spot.py`), before and after: the four keyholes of St. Francis' Folly (room 42 @ 33500, 23296, 42000, heading C000), Vilcabamba's switch in room 67, the Caves' big medipack in room 33 (less washed out, still paler than the PlayStation's: adding steps fades a colour, multiplying doesn't).
 - Tried and dropped (commits 0f670dd to 57bcfcb): pickups fogged in draws.s and a new `kObjectCurve`; +0.21 ms of the master at the ledge on the Saturn, nearly all cache misses in code not changed.
 
+### 488. With Multiply Light, black jagged parts on dark walls that come and go with her distance
+*Severity: visible - Confidence: confirmed (Mednafen) - Fix: merged (black-squares, 2026-12-26) with Alan's OK; not run on the Saturn*
+
+- Alan, 2026-12-26, with a video of LEVEL10B room 7 (the bookshelves): the textures look crushed, depending how far Lara is.
+- **Cause:** ours, on main too. A face takes one darkening strength, its brightest corner's, and the corners differ by moving along the colour rows, 16 entries at most. With one bright corner and dark others the dark ones ran off the rows' end, to black. Near, the wall is cut in four and each part takes its own strength, so it was whole again.
+- **Fix (HUE_ROOM):** such a face takes a darker strength and its bright corner moves up its texture's row instead, as far as the texture has room: `tools/pack_hue.py` puts that room, 0 to 3 strengths, in the low 2 bits of a room texture's `colr` (at most 12% of its texels cut at full). `faces.cpp` and `facesroom.s` alike.
+- Seen, Mednafen, before and after: four distances in room 7, clean. The 14 other levels of the list at up to 6 places, two ways each: small dark patches filled in at some, nothing worse found, and no colour table address carried the 2 bits to VDP1. Without Multiply Light seven places of LEVEL10B are the same to the pixel.
+- Cost, Mednafen with both caches, three places in LEVEL10B: master +0.02 ms at most, slave +0.09, VDP1 none.
+
+### 487. With Multiply Light, whole wall squares too dark
+*Severity: visible - Confidence: confirmed (Mednafen) - Fix: merged (black-squares, 2026-12-26) with Alan's OK; not run on the Saturn*
+
+- Alan, 2026-12-26, with a video of LEVEL10B room 9 (the egg hall's door), on the New Order build.
+- **Cause:** ours. In a face's flags FACE_STEPS (a near piece, its corners' shades are step codes) is a bit of the cached slot's number, which a face drawn whole by the C path carries there. With that bit set in its slot, its shades were read as step codes. In since ea400f6 (December 3).
+- **Where:** main has the same code, but no square was seen there at three places by the door; New Order sends every wall under a floor down the C path, so it shows. Read from the code, not from the egg hall's fix.
+- **Fix:** `FACE_STEPPED` (`renderer/faces.cpp`) asks that the face isn't a whole one. Both ways of lighting use it.
+- Seen, Mednafen, New Order: two views with dark squares before, none after.
+
+### 486. A level chosen from Load Game's list starts without the save's Graphics choices
+*Severity: visible - Confidence: confirmed (Mednafen) - Fix: merged (save-settings, 2026-12-26) with Alan's OK; the Saturn not run*
+
+- Alan, 2026-12-26, on the Saturn: a save from the start of Atlantis came up in 224p with additive light, not in the 240p with Multiply Light it was played in. Both had loaded right before.
+- **Cause:** the file holds the choices (`Progress.ps1Colours`, `shadows`), but only `osLoadGame`, the way to "Current Position", took them. A level's row in the list, the only way into a save made at a level's end, copied the progress and left the choices as at power-on. The next save then wrote those over the player's. Lighting, Anti-Crunch and Shadows were lost the same way.
+- **Fix:** `progressGraphics` (`openlara/game.h`) takes them on both ways. A choice changed since power-on still wins over the file's. The file's layout is the same.
+- Mednafen, a save made at "Save Game?" before Atlantis by the disc without the fix, with 240p and Multiply Light, loaded after a power cycle: without the fix 224 lines and PS1DATA, with it 240 lines and HUEDATA. "Current Position" gives both too, and a Resolution marked as changed since power-on is kept.
+
 ### 485. The game stands still for a moment when a flip map swaps rooms: past the mine car in Natla's Mines, both ways
-*Severity: visible - Confidence: confirmed (Mednafen) - Fix: merged (flip-hitch, 2026-12-26) with Alan's OK; not run on the Saturn*
+*Severity: visible - Confidence: confirmed (Mednafen) - Fix: merged (flip-hitch, 2026-12-26) with Alan's OK, who played it on the Saturn the same day: "looked good"*
 
 - Alan, 2026-12-26, in play on the Saturn: about half a second's freeze walking past the machine that backs up to show a push block, and another walking back out.
 - **Cause:** ours. The floor there (LEVEL10A room 13) turns flip map 2 on one way and off the other, once room 44's switch has filled it. At each flip `renderRoomsFlipped` (`saturn/render.cpp`) made every room's tables again from every face of the level. In one frame, Mednafen: 137.5 ms, with Multiply Light 236.6; LEVEL10B 191 ms. Three quarters of it is `seenAtFloor`, which came on November 5 (cbf3339, 153b7d9).

@@ -96,8 +96,8 @@ else ifneq ($(PAL_SPEED),full)
 $(error PAL_SPEED is full or slow, not $(PAL_SPEED))
 endif
 
-# HUE_ROWS=1: the Remixed version's light multiplied (Multiply Light, tools/huerows.py), its code and its levels so;
-# 0 leaves out the code, and those levels have the Saturn's added light
+# HUE_ROWS=1: Visual Enhancements has Remixed+, the light multiplied (Multiply Light, tools/huerows.py);
+# 0 leaves out its code and its levels
 HUE_ROWS ?= 1
 ifeq ($(HUE_ROWS),1)
 CFLAGS  += -DHUE_ROWS -Wa,--defsym,HUE_ROWS=1
@@ -289,7 +289,7 @@ define DISC_RULE
 $(if $(strip $(2)),$$(shell mkdir -p $(1))$$(file >$(1)/disc_files.txt,$(2)))
 $(1)/disc/tomb.cue: $(1)/0MAIN.BIN $(wildcard disc/*) tools/mkdisc.py $(DISC)/filelist.txt $(call BY_MARKER,$(foreach e,$(2),$(lastword $(subst =, ,$(e)))) $(3))
 	@$$(PY) tools/housekeep.py check --over $(1)/disc
-	$$(PY) tools/mkdisc.py --ip $(DISC)/IP.BIN --cue "$(ORIGCUE)" --out $(1)/disc --name tomb \
+	$$(PY) tools/mkdisc.py $(if $(findstring DATATR2/,$(2)),--data-sectors $(GAME_DATA_SECTORS)) --ip $(DISC)/IP.BIN --cue "$(ORIGCUE)" --out $(1)/disc --name tomb \
 		$(if $(3),--form2 $(3) $(if $(MAIN_BUILD),--share "$(MAIN_BUILD)/shared")) 0MAIN.BIN=$(1)/0MAIN.BIN $(DISC_TXT) $(if $(strip $(2)),@$(1)/disc_files.txt)
 	-@$$(PY) tools/housekeep.py --if-due
 endef
@@ -414,16 +414,24 @@ LARA2 := $(firstword $(wildcard $(addprefix $(ER)/tomb_raider_resources/,Tomb-Ra
            01-Great-Wall.TR2 WALL.TR2 wall.tr2)))
 export LARA2
 GAME_DISC := $(foreach l,$(LEVELS),$(foreach e,PKD TEX SUB SFX ITX MSH,DATA/$(l).$(e)=build/data/$(l).$(e)))
+# The levels' other sets, each a folder of the disc's (saturn/os.cpp LEVEL_DIRS) packed into the folder of build/ it is
+# named after here: the Graphics item's Visual Enhancements (openlara/common.h gPs1Colours) with each Appearance
+# (gLara2). build/data is Original with Tomb Raider's Lara, the retail game's; _tr2 is Tomb Raider II's. Remixed (data_ps1)
+# needs the PlayStation's levels, and Remixed+ (data_hue) HUE_ROWS as well.
+DIR_data_tr2     := DATATR2
+DIR_data_ps1     := PS1DATA
+DIR_data_ps1_tr2 := PS1TR2
+DIR_data_hue     := HUEDATA
+DIR_data_hue_tr2 := HUETR2
+REMIX_SETS := $(if $(wildcard $(PSXDATA)/*.PSX),$(if $(filter 00,$(PS1_PALETTE)$(PS1_LIGHTING)),,data_ps1 data_ps1_tr2) \
+	$(if $(filter 111,$(HUE_ROWS)$(PS1_PALETTE)$(PS1_LIGHTING)),data_hue data_hue_tr2))
+LEVEL_SETS := data_tr2 $(strip $(REMIX_SETS))
 # a floor and ceiling on VDP2 (tools/planepack.py), where saturn/planes.txt names the level
 PLANE_LEVELS := $(shell grep -o '^LEVEL[0-9A-Z]*' saturn/planes.txt)
 GAME_DISC += $(foreach l,$(PLANE_LEVELS),$(foreach e,PLC PLN,DATA/$(l).$(e)=build/data/$(l).$(e)))
-# the levels a second time, for the game's Remixed version (build/data_ps1, below)
-ifneq ($(wildcard $(PSXDATA)/*.PSX),)
-ifneq ($(PS1_PALETTE)$(PS1_LIGHTING),00)
-GAME_DISC += $(foreach l,$(LEVELS),$(foreach e,PKD TEX SUB ITX MSH,PS1DATA/$(l).$(e)=build/data_ps1/$(l).$(e)))
-GAME_DISC += $(foreach l,$(PLANE_LEVELS),$(foreach e,PLC PLN,PS1DATA/$(l).$(e)=build/data_ps1/$(l).$(e)))
-endif
-endif
+# the levels again in the game's other looks (LEVEL_SETS, below): all but their sound, which is the same
+GAME_DISC += $(foreach s,$(LEVEL_SETS),$(foreach l,$(LEVELS),$(foreach e,PKD TEX SUB ITX MSH,$(DIR_$(s))/$(l).$(e)=build/$(s)/$(l).$(e))) \
+	$(foreach l,$(PLANE_LEVELS),$(foreach e,PLC PLN,$(DIR_$(s))/$(l).$(e)=build/$(s)/$(l).$(e))))
 # the title and loading pictures (saturn/screen.h)
 PICTURES := USATIT USAOPT GYM224 AZTEC224 GREEK224 EGYPT224 ATLAN224 EIDOS224 CRED224 ENDPG224
 GAME_DISC += $(foreach p,$(PICTURES),BINDATA/$(p).BIN=$(DISC)/files/BINDATA/$(p).BIN)
@@ -449,9 +457,9 @@ $(shell mkdir -p build/data && (echo $(OBJECT_ART) | cmp -s - build/data/object_
 # Each set of levels keeps the switches it was packed with (the file switches in its folder) and
 # is packed again when they change.
 $(shell (echo $(CRUNCH_LAB) $(FINE_LIGHT) $(FINE_STEPS) BRAID=0 | cmp -s - build/data/switches || echo $(CRUNCH_LAB) $(FINE_LIGHT) $(FINE_STEPS) BRAID=0 > build/data/switches))
-# the packer of the Remixed version's levels: on hue rows, or not
-REMIX_PACKER := $(if $(filter 111,$(HUE_ROWS)$(PS1_PALETTE)$(PS1_LIGHTING)),pack_hue.py,pack_level.py)
-$(shell mkdir -p build/data_ps1 && (echo $(REMIX_PACKER) $(PS1_PALETTE) $(PS1_LIGHTING) $(FINE_LIGHT) $(FINE_STEPS) | cmp -s - build/data_ps1/switches || echo $(REMIX_PACKER) $(PS1_PALETTE) $(PS1_LIGHTING) $(FINE_LIGHT) $(FINE_STEPS) > build/data_ps1/switches))
+SWITCHES_data_tr2 := $(CRUNCH_LAB) $(FINE_LIGHT) $(FINE_STEPS)
+$(foreach s,data_ps1 data_ps1_tr2 data_hue data_hue_tr2,$(eval SWITCHES_$(s) := $(PS1_PALETTE) $(PS1_LIGHTING) $(FINE_LIGHT) $(FINE_STEPS)))
+$(foreach s,data_tr2 data_ps1 data_ps1_tr2 data_hue data_hue_tr2,$(shell mkdir -p build/$(s) && (echo $(SWITCHES_$(s)) | cmp -s - build/$(s)/switches || echo $(SWITCHES_$(s)) > build/$(s)/switches)))
 # Each level keeps its own line of saturn/planes.txt (build/planes/<level>, empty if it has none) and is packed
 # again when that line changes, not another level's. A line seen for the first time takes the file's date.
 # Only the levels planes.txt names are packed again for a change to tools/planepack.py.
@@ -473,13 +481,12 @@ PACK = $(PY) $(if $(MAIN_BUILD),tools/sharelevel.py $(if $(2),--packer $(2)) "$(
 # a level's files gone, its marker left: packed again
 FORCE:
 build/data/%.PKD: | build/data/%.made ;
-build/data_ps1/%.PKD: | build/data_ps1/%.made ;
 
 # A level is packed again when one of its own mesh edits changes (tools/mesh_edits/<level>/, tools/trsat.py):
 # the level's name is known only as the rule is used, hence the second expansion.
 .SECONDEXPANSION:
 
-# The Original's: Lara as she was, without the braid and TR2's shapes (tools/braid.py)
+# Original with Tomb Raider's Lara: without the braid and TR2's shapes (tools/braid.py)
 build/data/%.made: $$(if $$(wildcard build/data/$$*.PKD),,FORCE) \
 		tools/pack_level.py tools/braid.py tools/lara2.py tools/tr2pc.py tools/ps1art.py tools/lightfix.py tools/itemtables.py tools/texart.py tools/diet.py tools/trsat.py tools/trpsx.py tools/sfx.py tools/meshstore.py \
 		tools/facepack.py tools/crystalart.py tools/viewfaces.py tools/waterline.py tools/links.py $$(if $$(filter $$*,$(PLANE_LEVELS)),tools/planepack.py) build/planes/$$* $$(wildcard saturn/plane_paint/$$*.txt) $$(wildcard saturn/wall_cuts/$$*.txt) $$(wildcard saturn/view_faces/$$*.txt) $$(wildcard saturn/face_splits/$$*.txt) $$(wildcard saturn/static_trims/$$*.txt) $$(wildcard saturn/static_parts/$$*.txt) $$(wildcard saturn/wall_fixes/$$*.txt) $$(wildcard saturn/no_fast/$$*.txt) $$(wildcard saturn/mips/$$*.txt saturn/mips/$$*/*.png) $$(wildcard saturn/ps1_gaps/$$*.txt) $(wildcard saturn/ps1_gaps/LARA.txt) $$(wildcard tools/mesh_edits/$$*/*.json) \
@@ -487,19 +494,29 @@ build/data/%.made: $$(if $$(wildcard build/data/$$*.PKD),,FORCE) \
 		build/data/object_art build/data/switches | check-python
 	FINE_LIGHT=$(FINE_LIGHT) FINE_STEPS=$(FINE_STEPS) OBJECT_ART=$(OBJECT_ART) CRUNCH_LAB=$(CRUNCH_LAB) PS1_PALETTE=0 PS1_LIGHTING=0 BRAID=0 $(call PACK,data)
 
-# The levels a second time, the game's Remixed version (openlara/common.h gPs1Colours), where the PlayStation's levels
-# are there: all but their sound, which is the same. In the PlayStation's palette and light (PS1_PALETTE,
-# PS1_LIGHTING), a level's hand-placed lights (saturn/lights/<level>.json, tools/lightfix.py) on that light, with the
-# crunch lab's room textures (CRUNCH_LAB=1, tools/texart.py: Anti-Crunch), and on hue rows (tools/pack_hue.py,
-# tools/huerows.py: Multiply Light), which take more of VDP1's memory and 15.4 KB of high work RAM.
-build/data_ps1/%.made: $$(if $$(wildcard build/data_ps1/$$*.PKD),,FORCE) \
-		tools/pack_hue.py tools/huerows.py tools/planehue.py tools/planepack.py tools/pack_level.py tools/braid.py tools/lara2.py tools/tr2pc.py $(LARA2) tools/ps1art.py tools/texart.py tools/diet.py tools/trsat.py tools/trpsx.py tools/sfx.py tools/meshstore.py \
-		tools/facepack.py tools/crystalart.py tools/viewfaces.py tools/waterline.py tools/links.py build/planes/$$* $$(wildcard saturn/plane_paint/$$*.txt) $$(wildcard saturn/wall_cuts/$$*.txt) $$(wildcard saturn/view_faces/$$*.txt) $$(wildcard saturn/face_splits/$$*.txt) $$(wildcard saturn/static_trims/$$*.txt) $$(wildcard saturn/static_parts/$$*.txt) $$(wildcard saturn/wall_fixes/$$*.txt) $$(wildcard saturn/no_fast/$$*.txt) $$(wildcard saturn/mips/$$*.txt saturn/mips/$$*/*.png) $$(wildcard saturn/ps1_gaps/$$*.txt) $(wildcard saturn/ps1_gaps/LARA.txt) $$(wildcard tools/mesh_edits/$$*/*.json) \
-		tools/lightfix.py tools/cornerfit.py $$(wildcard saturn/lights/$$*.json) \
-		tools/itemtables.py build/planes/object_curve $$(wildcard saturn/item_lights/$$*.txt) \
-		openlara/common.h saturn/vram.h saturn/sound.h build/planes/header_numbers $(DISC)/filelist.txt $(wildcard $(PSXDATA)/*.PSX) \
-		build/data_ps1/switches | check-python
-	FINE_LIGHT=$(FINE_LIGHT) FINE_STEPS=$(FINE_STEPS) CRUNCH_LAB=1 HUE_CURVE=ps1 PS1_PALETTE=$(PS1_PALETTE) PS1_LIGHTING=$(PS1_LIGHTING) $(call PACK,data_ps1,$(REMIX_PACKER))
+# The other sets (LEVEL_SETS): $(call LEVEL_SET,set,program,its switches[,more it is made from]). What all are made
+# from, $* the level:
+SET_FROM := tools/planepack.py tools/pack_level.py tools/braid.py tools/lara2.py tools/tr2pc.py tools/ps1art.py tools/texart.py tools/diet.py tools/trsat.py tools/trpsx.py tools/sfx.py tools/meshstore.py \
+	tools/facepack.py tools/crystalart.py tools/viewfaces.py tools/waterline.py tools/links.py build/planes/$$* $$(wildcard saturn/plane_paint/$$*.txt) $$(wildcard saturn/wall_cuts/$$*.txt) $$(wildcard saturn/view_faces/$$*.txt) $$(wildcard saturn/face_splits/$$*.txt) $$(wildcard saturn/static_trims/$$*.txt) $$(wildcard saturn/static_parts/$$*.txt) $$(wildcard saturn/wall_fixes/$$*.txt) $$(wildcard saturn/no_fast/$$*.txt) $$(wildcard saturn/mips/$$*.txt saturn/mips/$$*/*.png) $$(wildcard saturn/ps1_gaps/$$*.txt) $(wildcard saturn/ps1_gaps/LARA.txt) $$(wildcard tools/mesh_edits/$$*/*.json) \
+	tools/lightfix.py tools/cornerfit.py $$(wildcard saturn/lights/$$*.json) \
+	tools/itemtables.py build/planes/object_curve $$(wildcard saturn/item_lights/$$*.txt) \
+	openlara/common.h saturn/vram.h saturn/sound.h build/planes/header_numbers $(DISC)/filelist.txt $(wildcard $(PSXDATA)/*.PSX)
+define LEVEL_SET
+build/$(1)/%.PKD: | build/$(1)/%.made ;
+build/$(1)/%.made: $$$$(if $$$$(wildcard build/$(1)/$$$$*.PKD),,FORCE) $$(SET_FROM) $(4) build/$(1)/switches | check-python
+	FINE_LIGHT=$(FINE_LIGHT) FINE_STEPS=$(FINE_STEPS) $(3) $$(call PACK,$(1),$(2))
+endef
+# Remixed is in the PlayStation's palette and light (PS1_PALETTE, PS1_LIGHTING), a level's hand-placed lights
+# (saturn/lights/<level>.json, tools/lightfix.py) on that light, with the crunch lab's room textures (CRUNCH_LAB=1,
+# tools/texart.py: Anti-Crunch); Remixed+ is that on hue rows (tools/pack_hue.py, tools/huerows.py: Multiply Light),
+# which take more of VDP1's memory and 15.4 KB of high work RAM.
+SET_REMIX := CRUNCH_LAB=1 PS1_PALETTE=$(PS1_PALETTE) PS1_LIGHTING=$(PS1_LIGHTING)
+SET_HUE   := tools/pack_hue.py tools/huerows.py tools/planehue.py
+$(eval $(call LEVEL_SET,data_tr2,pack_level.py,CRUNCH_LAB=$(CRUNCH_LAB) PS1_PALETTE=0 PS1_LIGHTING=0,$(LARA2)))
+$(eval $(call LEVEL_SET,data_ps1,pack_level.py,$(SET_REMIX) BRAID=0))
+$(eval $(call LEVEL_SET,data_ps1_tr2,pack_level.py,$(SET_REMIX),$(LARA2)))
+$(eval $(call LEVEL_SET,data_hue,pack_hue.py,$(SET_REMIX) HUE_CURVE=ps1 BRAID=0,$(SET_HUE)))
+$(eval $(call LEVEL_SET,data_hue_tr2,pack_hue.py,$(SET_REMIX) HUE_CURVE=ps1,$(SET_HUE) $(LARA2)))
 
 # The PlayStation's videos re-encoded for the Saturn (tools/fmvpack.py, docs/ps1-fmv.md), built when the
 # PlayStation disc (PS1TRACK) and ffmpeg (on the PATH, or in FFMPEG_DIR) are there: a Form 2 track after the
@@ -521,6 +538,10 @@ $(FMVPACK)/made: $(FMV_TOOLS) $(if $(wildcard $(FMVPACK)/FMV.TRK),,FORCE) | chec
 	$(PY) -I tools/fmvpack.py build "$(PS1TRACK)" $(DISC)/files/FMV $(FMVPACK) $(if $(FFMPEG_DIR),--ffmpeg "$(FFMPEG_DIR)") && \
 	$(PY) tools/sharefmv.py done $(FMVPACK) $(FMV_TOOLS); }
 $(FMVPACK)/FMV.TRK $(FMVPACK)/INDEX.BIN: | $(FMVPACK)/made ;
+
+# The data track's length with all of LEVEL_SETS on it (mkdisc.py's own is for one set or two): with the retail videos in
+# it, or not
+GAME_DATA_SECTORS := $(if $(FMV_PS1),80000,150000)
 
 disc: $(BUILD)/disc/tomb.cue
 	$(if $(wildcard $(PSXDATA)/*.PSX),,@echo "Note: this disc has the retail Saturn sound samples. For the PlayStation's: make extract-ps1 (README.md)")

@@ -3857,10 +3857,10 @@ struct Lara : ItemObj
         }
 
         // a dead target gives way to the next live one in reach while Action is
-        // still held, as in TR2, in the Remixed version (retail Saturn's keeps it
-        // until Action is let go, issue 54, as the Original does); with none in
-        // reach it stays the target, as retail's
-        if (extraL->armR.target == NULL || (gPs1Colours && extraL->armR.target->health <= 0)) {
+        // still held, as in TR2, if Targeting is Auto Change (retail Saturn's keeps
+        // it until Action is let go, issue 54, as Manual Change does, and the
+        // demos, recorded so); with none in reach it stays the target, as retail's
+        if (extraL->armR.target == NULL || (gAutoTarget && !gDemo && extraL->armR.target->health <= 0)) {
             weaponFindTargets();
         }
 

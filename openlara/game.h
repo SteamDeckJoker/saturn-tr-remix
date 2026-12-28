@@ -259,6 +259,34 @@ bool levelStartTake(LevelID id)
 }
 #endif
 
+// The Graphics item's choices in Progress.ps1Colours. A save from before Appearance and Targeting has their
+// bits clear, which are their first choices; bit 1 was Anti-Crunch, now in Remixed and Remixed+ both.
+enum { SAVED_PS1 = 1, SAVED_HUE = 4, SAVED_LARA1 = 8, SAVED_MANUAL = 16 };
+
+uint8 progressPs1Colours()
+{
+    return (gPs1ColoursWanted ? SAVED_PS1 : 0) | (gPs1ColoursWanted == 2 ? SAVED_HUE : 0)
+         | (gLara2Wanted ? 0 : SAVED_LARA1) | (gAutoTarget ? 0 : SAVED_MANUAL);
+}
+
+// The Graphics choices saved with the progress (gProgress) taken, but for those the player has changed since
+// power-on: a saved game's, loaded at its position or at a level's start from the passport's list.
+void progressGraphics()
+{
+    const uint8 saved = gProgress.ps1Colours;
+    if (!(gGraphicsChanged & GRAPHICS_VISUAL))
+        gPs1ColoursWanted = !(saved & SAVED_PS1) ? 0 : (saved & SAVED_HUE) ? 2 : 1;
+    if (!(gGraphicsChanged & GRAPHICS_APPEARANCE))
+        gLara2Wanted = !(saved & SAVED_LARA1);
+    if (!(gGraphicsChanged & GRAPHICS_TARGETING))
+        gAutoTarget = !(saved & SAVED_MANUAL);
+    if (!(gGraphicsChanged & GRAPHICS_SHADOWS))
+        gShadowsOriginal = gProgress.shadows & 1;
+    if (!(gGraphicsChanged & GRAPHICS_RESOLUTION))
+        gResolutionTall = gProgress.shadows >> 1 & 1;
+    renderShadows();
+}
+
 // The saved game's progress and level, for the passport's list; the game
 // played stays as it is (the file is read whole over the save buffer, whose
 // item data is only ever a save's or a load's).

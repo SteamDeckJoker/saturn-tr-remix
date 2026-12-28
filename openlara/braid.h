@@ -8,7 +8,7 @@
 // It is drawing's alone: moved as her item is drawn, on the master, by the ticks the game has run since, and
 // it reads the game and writes none of it, so the logic (its random numbers too) runs as without it.
 //
-// The Remixed version's alone (gPs1Colours): the Original's levels have the retail game's model there.
+// Tomb Raider II's Appearance's alone (gLara2): the other's levels have the retail game's model there.
 
 #include "common.h"
 
@@ -168,7 +168,7 @@ void braidDraw(const ItemObj* item, const ExtraInfoLara* extra)
 {
     const Model &braid = level.models[ITEM_LARA_BRAID];
     const Model &model = level.models[item->type];
-    if (!gPs1Colours || braid.count < BRAID_SEGMENTS || model.count != JOINT_MAX || !(item->visibleMask & (1 << JOINT_HEAD)))
+    if (!gLara2 || braid.count < BRAID_SEGMENTS || model.count != JOINT_MAX || !(item->visibleMask & (1 << JOINT_HEAD)))
         return;
 
     const ModelNode* fixed = level.nodes + braid.nodeIndex;

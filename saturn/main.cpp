@@ -664,7 +664,7 @@ static void spotLoad()
         spotFailed("NO SPOT SAVED");
     }
 #ifdef START_LIGHTING
-    gGraphicsChanged |= GRAPHICS_VERSION;   // the build's choice, not the saved game's
+    gGraphicsChanged |= GRAPHICS_VISUAL;   // the build's choice, not the saved game's
 #endif
     gNextLevel = LVL_LOAD;
 }

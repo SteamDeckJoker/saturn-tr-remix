@@ -150,6 +150,7 @@ static const struct GunSlots { InvSlot gun, ammo; ItemType item, ammoItem; int16
 // Retail's shaded boxes and outlines (its tables' places in facesother.s's kGlow)
 enum Glow { GLOW_PANEL = 0, GLOW_HEADING = 32, GLOW_CHOSEN = 64, GLOW_UP = 96, GLOW_DOWN = 128,
             GLOW_PANEL_EDGE = 160, GLOW_CHOSEN_EDGE = 178, GLOW_HALF = 1 /* or'ed: half transparent */ };
+void progressGraphics();    // game.h (not in common.h: the packer reads that, and would pack every level again)
 void renderGlow(int32 x, int32 y, int32 width, int32 height, int32 glow, int32 z);
 void renderGlowEdge(int32 x, int32 y, int32 width, int32 height, int32 glow, int32 z);
 
@@ -1423,6 +1424,7 @@ struct Inventory
                 nextLevel(LVL_LOAD);
             } else {
                 gProgress = fileProgress;   // the saved game's, the level from its start
+                progressGraphics();
                 gameStartLevel(LevelID(opt.value));
             }
         }
@@ -1505,15 +1507,15 @@ struct Inventory
         optionIndex = (chosen >= 0) ? chosen : (optionsCount - 1);
     }
 
-    // The line under Version while the choice isn't what is loaded, the options' last
-    void versionNote()
+    // The line under Visual Enhancements and Appearance while a choice isn't what is loaded, the options' last
+    void loadNote()
     {
         if (options[optionsCount - 1].type == OPT_TEXT)
         {
             optionsCount--;
             optionsHeight -= 18;
         }
-        if (gPs1ColoursWanted != gPs1Colours)
+        if (X_MIN(osPs1Colours(), gPs1ColoursWanted) != gPs1Colours || gLara2Wanted != gLara2)
         {
             OPTION_TEXT(STR_OPT_DETAIL_NEXT_LOAD);
         }
@@ -1524,9 +1526,10 @@ struct Inventory
     // colour offset stepped by 8 in -127..127, again every 10 vblanks held.
     // Shadows are retail's solid black or every other pixel of it, at once.
     // Resolution is the original's 224 lines or 240, the same view over them,
-    // from the next frame (saturn/main.cpp). Version, where the disc has both,
-    // is the Original or the Remixed game (common.h gPs1Colours): the next
-    // level loaded has it, and a line under it says so until then.
+    // from the next frame (saturn/main.cpp). Targeting (common.h gAutoTarget)
+    // is at once too. Visual Enhancements (gPs1Colours), as far as the disc
+    // has them, and Appearance (gLara2) are the next level loaded's, and a
+    // line under them says so until then.
     void onDetail(int32 frames)
     {
         gammaWait -= frames;    // the row is onOption's
@@ -1544,10 +1547,19 @@ struct Inventory
         }
         else if (lara->isKeyHit(IN_LEFT) || lara->isKeyHit(IN_RIGHT))
         {
-            if (opt.str == STR_OPT_DETAIL_VERSION) {
-                opt.value = gPs1ColoursWanted ^= 1;
-                gGraphicsChanged |= GRAPHICS_VERSION;
-                versionNote();
+            if (opt.str == STR_OPT_DETAIL_VISUAL) {
+                const int32 count = osPs1Colours() + 1;
+                gPs1ColoursWanted = (opt.value + (lara->isKeyHit(IN_LEFT) ? count - 1 : 1)) % count;
+                opt.value = gPs1ColoursWanted;
+                gGraphicsChanged |= GRAPHICS_VISUAL;
+                loadNote();
+            } else if (opt.str == STR_OPT_DETAIL_APPEARANCE) {
+                opt.value = gLara2Wanted ^= 1;
+                gGraphicsChanged |= GRAPHICS_APPEARANCE;
+                loadNote();
+            } else if (opt.str == STR_OPT_DETAIL_TARGETING) {
+                opt.value = gAutoTarget ^= 1;
+                gGraphicsChanged |= GRAPHICS_TARGETING;
             } else if (opt.str == STR_OPT_RESOLUTION) {
                 opt.value = gResolutionTall ^= 1;
                 gGraphicsChanged |= GRAPHICS_RESOLUTION;
@@ -1922,17 +1934,21 @@ struct Inventory
         {
             case SLOT_DETAIL:
             {
-                optionsWidth = 256;     // Resolution's values the widest
+                optionsWidth = 304;     // Visual Enhancements the widest
                 OPTION_BAR(STR_OPT_DETAIL_GAMMA, gGamma + 128);
                 optionsHeight += 18;
                 OPTION(OPT_VALUE, STR_OPT_DETAIL_SHADOWS, gShadowsOriginal);
                 optionsHeight += 18;
                 OPTION(OPT_VALUE, STR_OPT_RESOLUTION, gResolutionTall);
+                optionsHeight += 18;
+                OPTION(OPT_VALUE, STR_OPT_DETAIL_TARGETING, gAutoTarget);
                 if (osPs1Colours()) {
                     optionsHeight += 18;
-                    OPTION(OPT_VALUE, STR_OPT_DETAIL_VERSION, gPs1ColoursWanted);
-                    versionNote();
+                    OPTION(OPT_VALUE, STR_OPT_DETAIL_VISUAL, X_MIN(osPs1Colours(), gPs1ColoursWanted));
                 }
+                optionsHeight += 18;
+                OPTION(OPT_VALUE, STR_OPT_DETAIL_APPEARANCE, gLara2Wanted);
+                loadNote();
                 break;
             }
             default: ;
@@ -1972,6 +1988,21 @@ struct Inventory
             }
             drawText(0, y, STR[options[i].str], TEXT_ALIGN_CENTER);
             y += 18;
+        }
+    }
+
+    // A Graphics row's choice in words
+    static const char* detailValue(const Option &opt)
+    {
+        static const char* const VISUAL[] = { "Original", "Remixed", "Remixed+" };
+        switch (opt.str)
+        {
+            case STR_OPT_DETAIL_SHADOWS:    return opt.value ? "Original" : "Mesh";
+            case STR_OPT_RESOLUTION:        return opt.value ? "240p" : "Original 224p";
+            case STR_OPT_DETAIL_VISUAL:     return VISUAL[opt.value];
+            case STR_OPT_DETAIL_APPEARANCE: return opt.value ? "Tomb Raider II" : "Tomb Raider";
+            case STR_OPT_DETAIL_TARGETING:  return opt.value ? "Auto Change" : "Manual Change";
+            default:                        return "";
         }
     }
 
@@ -2027,8 +2058,8 @@ struct Inventory
 
                 case OPT_BAR:
                 {
-                    renderBar(FRAME_WIDTH / 2, y + 6, 80, opt.value * 80 >> 8, BAR_OPTION);
-                    drawText(-FRAME_WIDTH / 2 - 8, y + 16, STR[opt.str], TEXT_ALIGN_RIGHT);
+                    renderBar((FRAME_WIDTH + w) / 2 - 8 - 80, y + 6, 80, opt.value * 80 >> 8, BAR_OPTION);
+                    drawText((FRAME_WIDTH - w) / 2 + 6, y + 16, STR[opt.str], TEXT_ALIGN_LEFT);
                     break;
                 }
 
@@ -2039,12 +2070,10 @@ struct Inventory
                     break;
                 }
 
-                case OPT_VALUE:     // the Graphics item's Shadows, Resolution and Version
+                case OPT_VALUE:     // the Graphics item's: too long for a middle of their own
                 {
-                    drawText(-FRAME_WIDTH / 2 - 8, y + 16, STR[opt.str], TEXT_ALIGN_RIGHT);
-                    drawText(60, y + 16, opt.str == STR_OPT_DETAIL_SHADOWS ? (opt.value ? "Original" : "Mesh")
-                                       : opt.str == STR_OPT_RESOLUTION ? (opt.value ? "240p" : "Original 224p")
-                                       : (opt.value ? "Remixed" : "Original"), TEXT_ALIGN_CENTER);
+                    drawText((FRAME_WIDTH - w) / 2 + 6, y + 16, STR[opt.str], TEXT_ALIGN_LEFT);
+                    drawText((w - FRAME_WIDTH) / 2 - 6, y + 16, detailValue(opt), TEXT_ALIGN_RIGHT);
                     break;
                 }
 
