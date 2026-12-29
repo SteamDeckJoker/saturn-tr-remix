@@ -23,6 +23,10 @@ EWRAM_DATA uint8 gShadowsOriginal;
 #define START_TALL 0        // the original's 224 lines; a test's build may start at 240 (1)
 #endif
 EWRAM_DATA uint8 gResolutionTall = START_TALL;
+#ifndef START_WIDE
+#define START_WIDE 0        // a 4:3 screen's view; a test's build may start at 16:9 (1)
+#endif
+EWRAM_DATA uint8 gWidescreen = START_WIDE;
 EWRAM_DATA uint8 gGraphicsChanged;
 EWRAM_DATA SaveFile gSaveFile;
 

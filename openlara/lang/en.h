@@ -128,6 +128,7 @@ const char* const STR_EN[STR_MAX] = { ""
     , "Stereo"
     , "Simple Items"
     , "Resolution"
+    , "Aspect Ratio"
     , STR_SCALE
 // sound options
     , "Set Volumes"

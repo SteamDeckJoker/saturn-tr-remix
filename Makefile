@@ -102,6 +102,9 @@ HUE_ROWS ?= 1
 ifeq ($(HUE_ROWS),1)
 CFLAGS  += -DHUE_ROWS -Wa,--defsym,HUE_ROWS=1
 endif
+ifdef START_WIDE
+CFLAGS  += -DSTART_WIDE=$(START_WIDE)     # testing: the Aspect Ratio choice at the start, 1 16:9
+endif
 ifdef START_TALL
 CFLAGS  += -DSTART_TALL=$(START_TALL)     # testing: the Resolution choice at the start, 1 the 240 lines
 endif
@@ -275,7 +278,7 @@ ifeq ($(MEASURE),1)
 , := ,
 GAME_SRC += saturn/measure/measure.cpp
 LDFLAGS += -Wl,--wrap=vblankInHandler -Wl,--wrap=_Z10fmvPicturePKcii -Wl,--wrap=_Z7fmvPlayPKcb
-# MEASURE_PAD=1|2|3|4|5|6|7: the pad held for her (measure.cpp kPad), the window from MEASURE_FROM; MEASURE_TALL=0|1: the lines
+# MEASURE_PAD=1|2|3|4|5|6|7: the pad held for her (measure.cpp kPad), the window from MEASURE_FROM; MEASURE_TALL=0|1: the lines, MEASURE_WIDE=0|1: 16:9
 LDFLAGS += $(if $(MEASURE_PAD),-Wl$(,)--wrap=_Z10padButtonsv)
 endif
 
@@ -390,7 +393,7 @@ ifeq ($(MEASURE),1)
 MEASURE_LEVEL ?= LVL_TR1_1
 # the spot's level and heading, written when they change, so a build directory used at another spot remakes what
 # depends on them (FLAGS_FILE's way)
-MEASURE_SPOT := $(MEASURE_LEVEL) $(MEASURE_YAW) $(MEASURE_PAD) $(MEASURE_TALL) $(MEASURE_FROM) $(MEASURE_X) $(MEASURE_Z) $(MEASURE_Z2) $(MEASURE_NODRAW) $(MEASURE_LOOK)
+MEASURE_SPOT := $(MEASURE_LEVEL) $(MEASURE_YAW) $(MEASURE_PAD) $(MEASURE_TALL) $(MEASURE_WIDE) $(MEASURE_FROM) $(MEASURE_X) $(MEASURE_Z) $(MEASURE_Z2) $(MEASURE_NODRAW) $(MEASURE_LOOK)
 MEASURE_FILE := $(BUILD)/gen/measure_spot.txt
 $(shell mkdir -p $(BUILD)/gen && echo '$(MEASURE_SPOT)' | cmp -s - $(MEASURE_FILE) || echo '$(MEASURE_SPOT)' > $(MEASURE_FILE))
 $(BUILD)/gen/measure_probe.h: saturn/measure/probe.cpp $(HEADERS) $(MEASURE_FILE) | check-toolchain
@@ -398,7 +401,7 @@ $(BUILD)/gen/measure_probe.h: saturn/measure/probe.cpp $(HEADERS) $(MEASURE_FILE
 	$(CXX) $(CXXFLAGS) -DMEASURE_LEVEL=$(MEASURE_LEVEL) -S -o $(@D)/measure_probe.s $<
 	$(PY) tools/relmeasure.py probe $(@D)/measure_probe.s $@
 $(BUILD)/obj/saturn/measure/measure.cpp.o: $(BUILD)/gen/measure_probe.h $(MEASURE_FILE)
-$(BUILD)/obj/saturn/measure/measure.cpp.o: CXXFLAGS += $(foreach v,YAW PAD TALL FROM X Z Z2 NODRAW LOOK,$(if $(MEASURE_$(v)),-DMEASURE_$(v)=$(MEASURE_$(v))))
+$(BUILD)/obj/saturn/measure/measure.cpp.o: CXXFLAGS += $(foreach v,YAW PAD TALL WIDE FROM X Z Z2 NODRAW LOOK,$(if $(MEASURE_$(v)),-DMEASURE_$(v)=$(MEASURE_$(v))))
 endif
 $(BUILD)/0MAIN.elf: $(patsubst %,$(BUILD)/obj/%.o,$(GAME_SRC)) saturn/saturn.ld
 	$(CXX) $(CXXFLAGS) $(LDFLAGS) -Wl,-Map=$(@D)/0MAIN.map -o $@ $(filter %.o,$^) -lc -lgcc

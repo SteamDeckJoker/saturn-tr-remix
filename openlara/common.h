@@ -1540,7 +1540,8 @@ struct Camera {
 
 // The view from where the camera is, with retail's field of view (camera.h).
 // gFocalScale, 2^14: what the view's x row is scaled by, gFocalScaleY its y
-// row, the same at 224 lines, 240 / 224 times it at 240 (renderer/draws.cpp).
+// row, the same at 224 lines, 240 / 224 times it at 240 (renderer/draws.cpp);
+// the x row's 3/4 of that for a 16:9 screen (gWidescreen).
 extern "C" int32 gFocalScale, gFocalScaleY;
 void cameraView(const vec3i &pos, int32 angleX, int32 angleY);
 void cameraViewFov(const vec3i &pos, int32 angleX, int32 angleY, int32 fov);
@@ -2533,6 +2534,7 @@ enum StringID {
     , STR_OPT_DETAIL_STEREO
     , STR_OPT_SIMPLE_ITEMS
     , STR_OPT_RESOLUTION
+    , STR_OPT_ASPECT
     , STR_SCALE_25
     , STR_SCALE_50
     , STR_SCALE_75
@@ -2814,7 +2816,7 @@ struct Progress
     uint8 position;
     uint8 bonus;        // the game finished: the bonus game (retail's 0x06092491, saved with the rest)
     uint8 ps1Colours;   // Visual Enhancements, Appearance and Targeting as the game was saved (game.h SAVED_PS1, ...)
-    uint8 shadows;      // gShadowsOriginal (bit 0) and gResolutionTall (bit 1) as the game was saved
+    uint8 shadows;      // gShadowsOriginal (bit 0), gResolutionTall (bit 1) and gWidescreen (bit 2) as the game was saved
 };
 
 // The file in backup RAM: the level played's header (cleared at each
@@ -2876,10 +2878,11 @@ extern uint8 gLara2;
 extern uint8 gAutoTarget;           // its Targeting, at once: the next enemy targeted when hers dies (lara.h)
 extern uint8 gShadowsOriginal;      // the Graphics item's Shadows: retail's solid black, not every other pixel of it
 extern uint8 gResolutionTall;       // the Graphics item's Resolution: 240 lines, not the original's 224
+extern uint8 gWidescreen;           // its Aspect Ratio: a view for a 16:9 screen that stretches the picture (camera.h)
 // the Graphics items changed since power-on (GRAPHICS_VISUAL, ...): a load keeps the player's choice for those
 // and takes the saved game's for the rest
 extern uint8 gGraphicsChanged;
-enum { GRAPHICS_VISUAL = 1, GRAPHICS_SHADOWS = 2, GRAPHICS_RESOLUTION = 4, GRAPHICS_APPEARANCE = 8, GRAPHICS_TARGETING = 16 };
+enum { GRAPHICS_VISUAL = 1, GRAPHICS_SHADOWS = 2, GRAPHICS_RESOLUTION = 4, GRAPHICS_APPEARANCE = 8, GRAPHICS_TARGETING = 16, GRAPHICS_ASPECT = 32 };
 extern SaveFile gSaveFile;
 
 extern int32 gCurTrack;

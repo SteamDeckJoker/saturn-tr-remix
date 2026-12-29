@@ -1531,7 +1531,8 @@ struct Inventory
     // colour offset stepped by 8 in -127..127, again every 10 vblanks held.
     // Shadows are retail's solid black or every other pixel of it, at once.
     // Resolution is the original's 224 lines or 240, the same view over them,
-    // from the next frame (saturn/main.cpp). Targeting (common.h gAutoTarget)
+    // from the next frame (saturn/main.cpp). Aspect Ratio is a 4:3 screen's
+    // view or a 16:9 one's (camera.h viewScaled), from the next too. Targeting (common.h gAutoTarget)
     // is at once too. Visual Enhancements (gPs1Colours), as far as the disc
     // has them, and Appearance (gLara2) are the next level loaded's, and a
     // line under them says so until then.
@@ -1568,6 +1569,9 @@ struct Inventory
             } else if (opt.str == STR_OPT_RESOLUTION) {
                 opt.value = gResolutionTall ^= 1;
                 gGraphicsChanged |= GRAPHICS_RESOLUTION;
+            } else if (opt.str == STR_OPT_ASPECT) {
+                opt.value = gWidescreen ^= 1;
+                gGraphicsChanged |= GRAPHICS_ASPECT;
             } else {
                 opt.value = gShadowsOriginal ^= 1;
                 gGraphicsChanged |= GRAPHICS_SHADOWS;
@@ -1946,6 +1950,8 @@ struct Inventory
                 optionsHeight += 18;
                 OPTION(OPT_VALUE, STR_OPT_RESOLUTION, gResolutionTall);
                 optionsHeight += 18;
+                OPTION(OPT_VALUE, STR_OPT_ASPECT, gWidescreen);
+                optionsHeight += 18;
                 OPTION(OPT_VALUE, STR_OPT_DETAIL_TARGETING, gAutoTarget);
                 if (osPs1Colours()) {
                     optionsHeight += 18;
@@ -2004,6 +2010,7 @@ struct Inventory
         {
             case STR_OPT_DETAIL_SHADOWS:    return opt.value ? "Original" : "Mesh";
             case STR_OPT_RESOLUTION:        return opt.value ? "240p" : "Original 224p";
+            case STR_OPT_ASPECT:            return opt.value ? "16:9" : "4:3";
             case STR_OPT_DETAIL_VISUAL:     return VISUAL[opt.value];
             case STR_OPT_DETAIL_APPEARANCE: return opt.value ? "Tomb Raider II" : "Tomb Raider";
             case STR_OPT_DETAIL_TARGETING:  return opt.value ? "Auto Change" : "Manual Change";

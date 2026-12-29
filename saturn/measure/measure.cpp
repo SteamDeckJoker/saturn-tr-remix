@@ -12,7 +12,8 @@
 //                     a level (no START_LEVEL code), the level packed with the spot's start (hwtest.sh)
 //   fmvPlay           the title's videos, skipped
 //   padButtons        MEASURE_PAD only: the pad held for her, so that a spot she must swim to is measured (kPad)
-// MEASURE_TALL (0 or 1) sets the Graphics item's Resolution, whatever the player's save says.
+// MEASURE_TALL and MEASURE_WIDE (0 or 1) set the Graphics item's Resolution and Aspect Ratio, whatever the player's
+// save says.
 // MEASURE_NODRAW=1: VDP1 stops at each list's first command from MEASURE_FROM - 100 on, everything else as it was: the
 // CPUs' own times, whole, where VDP1 is what holds the frame back.
 // Lara's heading is set once her first frame is drawn (MEASURE_YAW, as START_YAW does before it).
@@ -78,6 +79,7 @@ CONST static const char kTitle[] = "Release layout measure";
 extern int32_t gLevelID;
 extern uint8_t* players[];
 extern uint8_t gResolutionTall;
+extern uint8_t gWidescreen;
 
 // the linker's names for the wrapped functions and their wraps
 extern "C" void __real_vblankInHandler(const uint32_t* irqStack);
@@ -230,6 +232,11 @@ CODE void __wrap_vblankInHandler(const uint32_t* irqStack)
 #ifdef MEASURE_TALL
     if (frames < MEASURE_FROM) {
         gResolutionTall = MEASURE_TALL;
+    }
+#endif
+#ifdef MEASURE_WIDE
+    if (frames < MEASURE_FROM) {
+        gWidescreen = MEASURE_WIDE;
     }
 #endif
 #ifdef MEASURE_PAD

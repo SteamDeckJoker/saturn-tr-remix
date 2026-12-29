@@ -401,6 +401,8 @@ void progressGraphics()
         gShadowsOriginal = gProgress.shadows & 1;
     if (!(gGraphicsChanged & GRAPHICS_RESOLUTION))
         gResolutionTall = gProgress.shadows >> 1 & 1;
+    if (!(gGraphicsChanged & GRAPHICS_ASPECT))
+        gWidescreen = gProgress.shadows >> 2 & 1;
     renderShadows();
 }
 

@@ -121,7 +121,7 @@ bool osSaveGame()
     // already (gSaveData), packed, the rest to SAVE_FILE_BYTES zeros
     uint32 used = sizeof(SaveFile) + gSaveGame.dataSize;
     gProgress.ps1Colours = progressPs1Colours();
-    gProgress.shadows = uint8(gShadowsOriginal | gResolutionTall << 1);
+    gProgress.shadows = uint8(gShadowsOriginal | gResolutionTall << 1 | gWidescreen << 2);
     memcpy((void*)SAVE_AREA_ADDR, &gSaveFile, sizeof(SaveFile));
     // moved to the buffer's end, and packed from there to its start
     uint8* area = (uint8*)SAVE_AREA_ADDR;
