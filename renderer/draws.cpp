@@ -8,7 +8,7 @@
 // What the game's view scales x and y by, 2^14 (camera.h cameraView): the
 // sprites' and cards' sizes, in the game's units, go by it too. The y row's
 // own: more at 240 lines, the 224 lines' view over them.
-extern "C" { int32_t gFocalScale = 1 << 14, gFocalScaleY = 1 << 14; }
+extern "C" { int32_t gFocalScale = 1 << 14, gFocalScaleY = 1 << 14, gFocalScaleZ = 1 << 14; }
 
 namespace render {
 

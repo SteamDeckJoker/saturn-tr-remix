@@ -48,7 +48,7 @@
 
 #include <stdint.h>
 
-extern "C" int32_t gFocalScale, gFocalScaleY;
+extern "C" int32_t gFocalScale, gFocalScaleY, gFocalScaleZ;
 
 #define CELLS_AT        0x40000     // bank B0: the cells, the table, each line's line colour word, the parameters
 #define LINE_WORDS_AT   0x5FD00     // past the table: the line colour screen's word for each line, its set's colours
@@ -109,7 +109,7 @@ extern "C" int32_t gFocalScale, gFocalScaleY;
 #define DEPTH_BYTES     (DEPTH_ENTRIES * 4)
 #define DEPTH_K         10485760    // 2^24 / 1.6: k at entry 1
 #define DEPTH_Z         2147840     // focal length (209.75, retail's camera) x 2^14 / 1.6: a ray's depth at entry 1
-#define DEPTH_SCALE     13424       // that focal length as gFocalScale has it
+#define DEPTH_SCALE     13424       // that focal length as gFocalScaleZ has it
 #define DEPTH_FAR       20480       // the renderer's farthest far cut (planeFar)
 #define DEPTH_LIMIT_SHIFT 16        // down / height no more than 8192 x 8 / 5: a height no less than down x 5 >> 16
 #define TABLE_TIMES_5   5           // entries for down / height: 5 / 8
@@ -816,10 +816,11 @@ void planeView(const int32_t camera[3], const int32_t view[12], bool flipped)
     if (!gLevel)
         return;
 
-    // the x row as if unnarrowed, the y row as if narrowed by F / FY (its own focal length FY, longer at 240
-    // lines: a line on is less of the world), the z row times F / 256
-    const int32_t scale = gFocalScale;
-    const int32_t wider = (1 << 28) / scale;
+    // the x and y rows as if narrowed by F / FX and F / FY, their own focal lengths (FX shorter for a 16:9 screen: a
+    // dot on is more of the world; FY longer at 240 lines: a line on is less), the z row times F / 256. F stays the
+    // 4:3 view's, so that the table's far cut is no nearer at 16:9
+    const int32_t scale = gFocalScaleZ;
+    const int32_t wider = (1 << 28) / gFocalScale * scale / gFocalScale;
     const int32_t widerY = (1 << 28) / gFocalScaleY * scale / gFocalScaleY;
     if (scale != gFogScale) {
         fogWrite(scale);

@@ -1541,8 +1541,9 @@ struct Camera {
 // The view from where the camera is, with retail's field of view (camera.h).
 // gFocalScale, 2^14: what the view's x row is scaled by, gFocalScaleY its y
 // row, the same at 224 lines, 240 / 224 times it at 240 (renderer/draws.cpp);
-// the x row's 3/4 of that for a 16:9 screen (gWidescreen).
-extern "C" int32 gFocalScale, gFocalScaleY;
+// the x row's 3/4 of that for a 16:9 screen (gWidescreen). gFocalScaleZ, the
+// x row's at 4:3 either way, is what the VDP2 plane's depths go by (plane.cpp).
+extern "C" int32 gFocalScale, gFocalScaleY, gFocalScaleZ;
 void cameraView(const vec3i &pos, int32 angleX, int32 angleY);
 void cameraViewFov(const vec3i &pos, int32 angleX, int32 angleY, int32 fov);
 
