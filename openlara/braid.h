@@ -16,7 +16,7 @@
 #define BRAID_SHIFT         4       // its points in sixteenths of a unit
 #define BRAID_STEPS         3       // the most ticks moved a frame
 #define BRAID_JUMP          768     // she moved this far between two frames: put elsewhere, the braid hung afresh
-#define BRAID_GRAVITY       (12 << BRAID_SHIFT)
+#define BRAID_GRAVITY       (18 << BRAID_SHIFT)     // heavy: it hangs down again soon
 #define BRAID_GRAVITY_WATER 12      // under water it sinks slowly
 
 // the model's nodes, as tools/braid.py lays them
@@ -248,6 +248,8 @@ void braidDraw(const ItemObj* item, const ExtraInfoLara* extra)
     }
 
     const vec3i from = h.root;
+    // what its anchor goes a tick
+    const vec3i carry = steps ? _vec3i(moved.x / steps, moved.y / steps, moved.z / steps) : _vec3i(0, 0, 0);
     for (int32 s = 1; s <= steps; s++)
     {
         // its anchor along the way it went meanwhile; her body as it is now, so nothing to come out of before the last
@@ -257,11 +259,19 @@ void braidDraw(const ItemObj* item, const ExtraInfoLara* extra)
             vec3i &p = h.pos[i];
             vec3i v = p - h.old[i];
             h.old[i] = p;
-            // the air slows it, the water more
-            const int32 slow = water ? 2 : 3;
-            v.x -= v.x >> slow;
-            v.y -= v.y >> slow;
-            v.z -= v.z >> slow;
+            if (water)
+            {
+                v.x -= v.x >> 2;
+                v.y -= v.y >> 2;
+                v.z -= v.z >> 2;
+            }
+            else
+            {
+                // the air slows it, and its own stiffness its swing: what it moves other than she does
+                v.x -= (v.x >> 4) + ((v.x - carry.x) >> 3);
+                v.y -= (v.y >> 4) + ((v.y - carry.y) >> 3);
+                v.z -= (v.z >> 4) + ((v.z - carry.z) >> 3);
+            }
             p = p + v;
             p.y += water ? BRAID_GRAVITY_WATER : BRAID_GRAVITY;
 
