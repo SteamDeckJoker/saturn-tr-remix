@@ -243,8 +243,8 @@ make levels OBJECT_ART=$art     # every level in that art, before the start's
 FINE_LIGHT=$fine FINE_STEPS=$steps PS1_PALETTE=0 PS1_LIGHTING=0 BRAID=0 LARA_START=$start START_TRIGGER=${trigger:-} ITEMS_AT=${place:-} CREATURES_AS=${creatures:-} TRIGGER_AT=${wake:-} OBJECT_ART=$art python -I tools/pack_level.py \
     ${ER:-external_resources}/disc/files/DATA $level build/data/$level.PKD \
     ${ER:-external_resources}/ps1/files/files/PSXDATA
-# The set the game loads the spot from (the Makefile's LEVEL_SETS): REMIX=1 the one of Remixed, REMIX=2 of Remixed+;
-# without it Original's (the game's own start is Remixed). Lara is Tomb Raider II's in each. Not PS1: a shell that isn't interactive
+# The set the game loads the spot from (the Makefile's LEVEL_SETS): REMIX=1 the one of Remix, REMIX=2 of Remix+;
+# without it Original's (the game's own start is Remix). Lara is Tomb Raider II's in each. Not PS1: a shell that isn't interactive
 # drops PS1, its prompt, from what it's given.
 case ${REMIX:-0} in
     0) set=data_tr2 packer=pack_level.py remix_lab=$lab remix_palette=0 remix_lighting=0 ;;

@@ -2864,8 +2864,8 @@ extern Sphere gSpheres[2][MAX_SPHERES];
 extern int32 gGamma;            // the options' Gamma, -127..127, the screen's colour offset (retail's 0x060627a0), not saved
 extern int32 gControlMethod;    // the Controls page's, 0..2 (retail's 0x060637f0), not saved
 // The Graphics item's Visual Enhancements, as far as the disc has them (osPs1Colours): Original (0), the
-// Saturn's colours and light; Remixed (1), the PlayStation's, with the crunch lab's room textures (Anti-Crunch,
-// tools/texart.py); Remixed+ (2), that with the light multiplied too (Multiply Light, tools/huerows.py). The
+// Saturn's colours and light; Remix (1), the PlayStation's, with the crunch lab's room textures (Anti-Crunch,
+// tools/texart.py); Remix+ (2), that with the light multiplied too (Multiply Light, tools/huerows.py). The
 // choice, saved with the game, and what the level loaded has, which is the choice as it was when it loaded.
 extern uint8 gPs1ColoursWanted;
 extern uint8 gPs1Colours;

@@ -377,7 +377,7 @@ bool levelStartTake(LevelID id)
 #endif
 
 // The Graphics item's choices in Progress.ps1Colours. A save from before Appearance and Targeting has their
-// bits clear, which are their first choices; bit 1 was Anti-Crunch, now in Remixed and Remixed+ both.
+// bits clear, which are their first choices; bit 1 was Anti-Crunch, now in Remix and Remix+ both.
 enum { SAVED_PS1 = 1, SAVED_HUE = 4, SAVED_LARA1 = 8, SAVED_MANUAL = 16 };
 
 uint8 progressPs1Colours()

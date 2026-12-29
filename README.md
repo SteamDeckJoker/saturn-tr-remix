@@ -101,7 +101,7 @@ from the USA one starts on PAL Saturns too (tried in Mednafen only).
 
 ## With or without the PlayStation disc
 
-The disc changes the sound effects and the videos, and adds the Remixed looks. The
+The disc changes the sound effects and the videos, and adds the Remix looks. The
 levels' textures and meshes in the Saturn's colours are byte for byte the same either way.
 
 | | Sound effect samples | Videos |
@@ -119,10 +119,10 @@ the others and saved with the game:
   It takes effect at once.
 - **Visual Enhancements**, only with the PlayStation disc:
   - *Original*: the Saturn's textures, colours and light.
-  - *Remixed* (the first choice): the PlayStation's pictures for the rooms, its light and its colours for everything
+  - *Remix* (the first choice): the PlayStation's pictures for the rooms, its light and its colours for everything
     else but Lara's top, which keeps the Saturn's green, and the crunch lab's smoother room textures
     (`tools/texart.py`, Anti-Crunch).
-  - *Remixed+*: the same with light that multiplies the colours as the PlayStation's does, where the Saturn's shading
+  - *Remix+*: the same with light that multiplies the colours as the PlayStation's does, where the Saturn's shading
     adds to them (`tools/huerows.py`, Multiply Light). It takes 15 KB more of work RAM. `make disc HUE_ROWS=0`
     leaves it out.
 - **Appearance**: Lara as in *Tomb Raider*, the Saturn's own model, or as in *Tomb Raider II* (the first choice), with

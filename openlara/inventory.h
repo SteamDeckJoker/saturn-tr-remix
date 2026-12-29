@@ -1999,7 +1999,7 @@ struct Inventory
     // A Graphics row's choice in words
     static const char* detailValue(const Option &opt)
     {
-        static const char* const VISUAL[] = { "Original", "Remixed", "Remixed+" };
+        static const char* const VISUAL[] = { "Original", "Remix", "Remix+" };
         switch (opt.str)
         {
             case STR_OPT_DETAIL_SHADOWS:    return opt.value ? "Original" : "Mesh";

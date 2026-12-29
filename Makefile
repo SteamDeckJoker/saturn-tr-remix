@@ -76,8 +76,8 @@ ifdef START_LEVEL
 CFLAGS  += -DSTART_LEVEL=$(START_LEVEL)   # testing
 endif
 # The look, three switches that combine (tools/pack_level.py):
-#   CRUNCH_LAB=1    the Original version's room textures with the crunch lab's rework, as the Remixed's always are
-#   PS1_PALETTE=0   the Remixed version keeps the Saturn's palette
+#   CRUNCH_LAB=1    the Original version's room textures with the crunch lab's rework, as Remix's always are
+#   PS1_PALETTE=0   Remix keeps the Saturn's palette
 #   PS1_LIGHTING=0  ... and the Saturn's light levels
 # With both of the last two 0 the disc has the Original alone, and no Version choice.
 CRUNCH_LAB ?= 0
@@ -85,7 +85,7 @@ PS1_PALETTE ?= 1
 PS1_LIGHTING ?= 1
 CFLAGS  += -DPS1_LIGHTING=$(PS1_LIGHTING)
 ifdef START_LIGHTING
-CFLAGS  += -DSTART_LIGHTING=$(START_LIGHTING)     # testing: the Version at the start, 0 Original, 1 Remixed
+CFLAGS  += -DSTART_LIGHTING=$(START_LIGHTING)     # testing: Visual Enhancements at the start, 0 Original, 1 Remix, 2 Remix+
 endif
 # PAL_SPEED: the game on a PAL Saturn (50 Hz): full, its own speed at 25 frames a second, every fifth of them two
 # ticks on; slow, a tick a frame, 17% slow and even (saturn/main.cpp pairTicks). Nothing to a 60 Hz Saturn.
@@ -96,7 +96,7 @@ else ifneq ($(PAL_SPEED),full)
 $(error PAL_SPEED is full or slow, not $(PAL_SPEED))
 endif
 
-# HUE_ROWS=1: Visual Enhancements has Remixed+, the light multiplied (Multiply Light, tools/huerows.py);
+# HUE_ROWS=1: Visual Enhancements has Remix+, the light multiplied (Multiply Light, tools/huerows.py);
 # 0 leaves out its code and its levels
 HUE_ROWS ?= 1
 ifeq ($(HUE_ROWS),1)
@@ -419,8 +419,8 @@ export LARA2
 GAME_DISC := $(foreach l,$(LEVELS),$(foreach e,PKD TEX SUB SFX ITX MSH,DATA/$(l).$(e)=build/data/$(l).$(e)))
 # The levels' other sets, each a folder of the disc's (saturn/os.cpp LEVEL_DIRS) packed into the folder of build/ it is
 # named after here: the Graphics item's Visual Enhancements (openlara/common.h gPs1Colours) with each Appearance
-# (gLara2). build/data is Original with Tomb Raider's Lara, the retail game's; _tr2 is Tomb Raider II's. Remixed (data_ps1)
-# needs the PlayStation's levels, and Remixed+ (data_hue) HUE_ROWS as well.
+# (gLara2). build/data is Original with Tomb Raider's Lara, the retail game's; _tr2 is Tomb Raider II's. Remix (data_ps1)
+# needs the PlayStation's levels, and Remix+ (data_hue) HUE_ROWS as well.
 DIR_data_tr2     := DATATR2
 DIR_data_ps1     := PS1DATA
 DIR_data_ps1_tr2 := PS1TR2
@@ -509,9 +509,9 @@ build/$(1)/%.PKD: | build/$(1)/%.made ;
 build/$(1)/%.made: $$$$(if $$$$(wildcard build/$(1)/$$$$*.PKD),,FORCE) $$(SET_FROM) $(4) build/$(1)/switches | check-python
 	FINE_LIGHT=$(FINE_LIGHT) FINE_STEPS=$(FINE_STEPS) $(3) $$(call PACK,$(1),$(2))
 endef
-# Remixed is in the PlayStation's palette and light (PS1_PALETTE, PS1_LIGHTING), a level's hand-placed lights
+# Remix is in the PlayStation's palette and light (PS1_PALETTE, PS1_LIGHTING), a level's hand-placed lights
 # (saturn/lights/<level>.json, tools/lightfix.py) on that light, with the crunch lab's room textures (CRUNCH_LAB=1,
-# tools/texart.py: Anti-Crunch); Remixed+ is that on hue rows (tools/pack_hue.py, tools/huerows.py: Multiply Light),
+# tools/texart.py: Anti-Crunch); Remix+ is that on hue rows (tools/pack_hue.py, tools/huerows.py: Multiply Light),
 # which take more of VDP1's memory and 15.4 KB of high work RAM.
 SET_REMIX := CRUNCH_LAB=1 PS1_PALETTE=$(PS1_PALETTE) PS1_LIGHTING=$(PS1_LIGHTING)
 SET_HUE   := tools/pack_hue.py tools/huerows.py tools/planehue.py

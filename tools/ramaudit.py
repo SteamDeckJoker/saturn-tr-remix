@@ -20,7 +20,7 @@ bss (its biggest buffers), the arena and the stack.
 
     ramaudit.py [--build build/ramaudit] [--top 12] [--ps1 [2]] [--pictures DIR] [LEVEL ...]
 
---ps1 loads each level in Remixed, --ps1 2 in Remixed+; without it in the
+--ps1 loads each level in Remix, --ps1 2 in Remix+; without it in the
 Original (gPs1ColoursWanted set before the loads either way). Lara is Tomb
 Raider II's, whose meshes are the bigger.
 --pictures: a picture of each level a moment after it starts, DIR/LEVEL.png.
@@ -87,7 +87,7 @@ def main():
     ap.add_argument('--build', default='build/ramaudit')
     ap.add_argument('--top', type=int, default=12)
     ap.add_argument('--ps1', nargs='?', type=int, const=1, default=0, choices=(0, 1, 2),
-                    help="the levels in Remixed, or with 2 in Remixed+")
+                    help="the levels in Remix, or with 2 in Remix+")
     ap.add_argument('--pictures')
     ap.add_argument('levels', nargs='*', default=LEVELS)
     args = ap.parse_args()

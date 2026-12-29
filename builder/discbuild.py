@@ -332,11 +332,11 @@ def build(saturn, ps1, out, say=print, step=lambda done, total: None, detail=Non
             advance(f"PlayStation disc: {known['ps1']['name']}, its sound effects and colours taken")
 
         data_dir = os.path.join(work, "disc", "DATA")
-        # the Makefile's LEVEL_SETS but Remixed+: the disc's folder, Remixed, Tomb Raider II's Lara
+        # the Makefile's LEVEL_SETS but Remix+: the disc's folder, Remix, Tomb Raider II's Lara
         sets = [("DATA", False, False, ""), ("DATATR2", False, True, " with Tomb Raider II's Lara")]
         if ps1:
-            sets += [("PS1DATA", True, False, " for Remixed"),
-                     ("PS1TR2", True, True, " for Remixed with Tomb Raider II's Lara")]
+            sets += [("PS1DATA", True, False, " for Remix"),
+                     ("PS1TR2", True, True, " for Remix with Tomb Raider II's Lara")]
         folders = {name: os.path.join(work, "levels_" + name.lower()) for name, *_ in sets}
         for folder in folders.values():
             os.makedirs(folder)

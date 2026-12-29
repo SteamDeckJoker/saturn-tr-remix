@@ -3745,7 +3745,7 @@ struct Lara : ItemObj
         ExtraInfoLara::Arm &arm = extraL->armR;
 
         // a target is held until Action is let go (retail's LaraTargetInfo
-        // 0601f838 has no hit point test), or in the Remixed version dead,
+        // 0601f838 has no hit point test), or with Auto Change dead,
         // until weaponUpdateTargets finds the next
         if (!arm.target)
         {

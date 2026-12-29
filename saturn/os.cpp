@@ -47,8 +47,8 @@ uint32 osLowLeft()
 // folders whole (gLevelDir).
 static const char* const LEVEL_DIRS[][2] = {
     { "DATA/",      "DATATR2/" },   // Original
-    { "PS1DATA/",   "PS1TR2/"  },   // Remixed
-    { "HUEDATA/",   "HUETR2/"  },   // Remixed+
+    { "PS1DATA/",   "PS1TR2/"  },   // Remix
+    { "HUEDATA/",   "HUETR2/"  },   // Remix+
 };
 static const char* gLevelDir;   // the set the level loaded came from
 
