@@ -42,6 +42,13 @@ struct Braid
 
 EWRAM_DATA Braid gBraid;
 
+// saturn/render.cpp's
+uint32 renderFlagsWith(const ItemObj* item, bool front);
+void renderMeshWith(int32 mesh, int32 ambient, int32 range, uint32 flags);
+#ifdef PAL_BLEND
+#include "tween.h"
+#endif
+
 // A joint's matrix in the world but for her place, as the renderer poses it (renderer/pose.s
 // drawLaraNodesLerp): under the one on top, each keyframe's, then between them.
 static void braidNode(const vec3s &pos, const uint32* a, const uint32* b, int32 delta, int32 rate)
@@ -253,6 +260,7 @@ void braidDraw(const ItemObj* item, const ExtraInfoLara* extra)
     for (int32 s = 1; s <= steps; s++)
     {
         // its anchor along the way it went meanwhile; her body as it is now, so nothing to come out of before the last
+        h.old[0] = h.pos[0];
         h.pos[0] = _vec3i(from.x + moved.x * s / steps, from.y + moved.y * s / steps, from.z + moved.z * s / steps);
         for (int32 i = 1; i <= BRAID_SEGMENTS; i++)
         {
@@ -314,11 +322,27 @@ void braidDraw(const ItemObj* item, const ExtraInfoLara* extra)
     // before her as the camera sees it: sorted over what it lies on
     const int32 facing = (gViewRotation[6] * (head.e02 >> 2) + gViewRotation[7] * (head.e12 >> 2) +
                           gViewRotation[8] * (head.e22 >> 2));
+    const uint32 flags = renderFlagsWith(item, facing > 0);
+    const vec3i* at = h.pos;
+#ifdef PAL_BLEND
+    // she is drawn between two ticks, and it with her
+    vec3i between[BRAID_SEGMENTS + 1];
+    const int32 fifths = gTweenOn ? tweenFifths(item) : 5;
+    if (fifths != 5)
+    {
+        for (int32 i = 0; i <= BRAID_SEGMENTS; i++)
+        {
+            const vec3i d = h.pos[i] - h.old[i];
+            between[i] = _vec3i(h.old[i].x + d.x * fifths / 5, h.old[i].y + d.y * fifths / 5, h.old[i].z + d.z * fifths / 5);
+        }
+        at = between;
+    }
+#endif
     vec3i z = _vec3i(head.e02, head.e12, head.e22);
     matrixPush();
     for (int32 i = 0; i < BRAID_SEGMENTS; i++)
     {
-        vec3i y = h.pos[i + 1] - h.pos[i];
+        vec3i y = at[i + 1] - at[i];
         braidSize(y, 1 << 14);
         // z square to y, from the last one's: x = y by z, z = x by y
         vec3i x = _vec3i((y.y * z.z - y.z * z.y) >> 14, (y.z * z.x - y.x * z.z) >> 14, (y.x * z.y - y.y * z.x) >> 14);
@@ -332,7 +356,7 @@ void braidDraw(const ItemObj* item, const ExtraInfoLara* extra)
         m.e00 = gViewRotation[0]; m.e01 = gViewRotation[1]; m.e02 = gViewRotation[2]; m.e03 = 0;
         m.e10 = gViewRotation[3]; m.e11 = gViewRotation[4]; m.e12 = gViewRotation[5]; m.e13 = 0;
         m.e20 = gViewRotation[6]; m.e21 = gViewRotation[7]; m.e22 = gViewRotation[8]; m.e23 = 0;
-        matrixTranslateAbs(h.pos[i].x >> BRAID_SHIFT, h.pos[i].y >> BRAID_SHIFT, h.pos[i].z >> BRAID_SHIFT);
+        matrixTranslateAbs(at[i].x >> BRAID_SHIFT, at[i].y >> BRAID_SHIFT, at[i].z >> BRAID_SHIFT);
         const int16* r = gViewRotation;
         #define BRAID_ROW(e0, e1, e2)\
             m.e0 = (r[0] * x.x + r[1] * x.y + r[2] * x.z) >> 14;\
@@ -349,7 +373,7 @@ void braidDraw(const ItemObj* item, const ExtraInfoLara* extra)
         if (depth > FOG_MIN) {
             shade = X_MIN(shade + depth - FOG_MIN, 8191);
         }
-        renderMesh(mesh + i, shade, range, facing > 0);
+        renderMeshWith(mesh + i, shade, range, flags);
     }
     matrixPop();
 }

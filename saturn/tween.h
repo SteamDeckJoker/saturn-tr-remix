@@ -20,6 +20,8 @@ void tweenView();
 // An item's place and turn as it is recorded to draw, then its animation's frames as it is to be posed.
 void tweenItem(render::ItemRecord &record);
 void tweenPose(render::PoseItem &pose);
+// Where between the last two ticks an item is drawn, in fifths: 5 as it is now.
+int32 tweenFifths(const ItemObj* item);
 // Whether frames are drawn between ticks now.
 extern bool gTweenOn;
 #endif

@@ -162,6 +162,14 @@ static const TweenNote* noteOf(uint32 index, bool &nearest)
     return &n;
 }
 
+TWEEN_CODE int32 tweenFifths(const ItemObj* item)
+{
+    bool nearest;
+    if (!noteOf(uint32(item - items), nearest))
+        return 5;
+    return !nearest ? gFifths : gFifths > 2 ? 5 : 0;
+}
+
 TWEEN_CODE void tweenItem(render::ItemRecord &record)
 {
     bool nearest;

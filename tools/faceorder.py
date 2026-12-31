@@ -21,6 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TABLE = os.path.join(HERE, "faceorder.txt")
 HEAD = 14           # Lara's joint
 HEAD_VERTICES = 46  # her head's, where a model has it (her weapons' hold her hips there)
+SHAPED_VERTICES = 55    # ... in Tomb Raider II's shape (tools/lara2.py; its order: tools/lara2order.py)
 MORE = 2            # texels: 1 leaves gaps, 3 show as spikes with the camera close
 LARAS = (0, 1, 2, 3, 4, 5, 77)      # her models: herself, with each weapon, her level's own; a cutscene's
 SIZE, FOCAL = 160, 232.0
@@ -74,7 +75,7 @@ def lengthen(lvl, meshes, variants):
         if m["type"] not in LARAS or m["count"] != 15:
             continue
         mesh = meshes[m["start"] + HEAD]
-        if len(mesh.vertices) != HEAD_VERTICES:
+        if len(mesh.vertices) not in (HEAD_VERTICES, SHAPED_VERTICES):
             continue
         for ftype, corners, flags in mesh.faces:
             if len(corners) == 3 and ftype not in (trsat.MESH_T_COLOR, trsat.MESH_T_TEX_WHOLE):

@@ -429,6 +429,24 @@ void renderMesh(int32 mesh, int32 ambient, int32 range, bool onTop)
     }
 }
 
+// How a mesh of item's own beside its model's (Lara's braid) is sorted: as the model is; front: over it, which it lies on
+// as the camera sees it. Two buckets nearer than Lara, whose hips have a face one nearer (tools/faceorder.txt).
+__attribute__((section(".blockdraw"), noinline)) uint32 renderFlagsWith(const ItemObj* item, bool front)
+{
+    const uint32 flags = itemFlags(item);
+    return front && (flags & MESH_SORTED_NEAR) ? (flags & ~MESH_AS_ONE) | (MESH_SORTED_BUCKETS + 2) << MESH_ON_FLOOR_SHIFT : flags;
+}
+
+// renderMesh, sorted as those flags say.
+void renderMeshWith(int32 mesh, int32 ambient, int32 range, uint32 flags)
+{
+    const uint32 at = gGivenCount;
+    renderMesh(mesh, ambient, range, false);
+    if (gGivenCount != at) {
+        gCalls[gCallCount - 1].flags |= flags;
+    }
+}
+
 // The level's meshes a and b (level.meshes) trade places for drawing, as
 // retail's LaraDrawRightGun swaps them in its mesh table; again, back.
 static uint16* gMeshIndex;      // each level mesh's in the store, as draws.s takes them
