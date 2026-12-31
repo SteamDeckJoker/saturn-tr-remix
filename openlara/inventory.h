@@ -1572,6 +1572,12 @@ struct Inventory
             } else if (opt.str == STR_OPT_ASPECT) {
                 opt.value = gWidescreen ^= 1;
                 gGraphicsChanged |= GRAPHICS_ASPECT;
+#ifdef DEBUG_ROWS
+            } else if (opt.str == STR_OPT_INVINCIBLE) {
+                opt.value = gInvincible ^= 1;
+            } else if (opt.str == STR_OPT_DETAIL_FPS) {
+                opt.value = gShowFps ^= 1;
+#endif
             } else {
                 opt.value = gShadowsOriginal ^= 1;
                 gGraphicsChanged |= GRAPHICS_SHADOWS;
@@ -1947,8 +1953,10 @@ struct Inventory
                 OPTION_BAR(STR_OPT_DETAIL_GAMMA, gGamma + 128);
                 optionsHeight += 18;
                 OPTION(OPT_VALUE, STR_OPT_DETAIL_SHADOWS, gShadowsOriginal);
-                optionsHeight += 18;
-                OPTION(OPT_VALUE, STR_OPT_RESOLUTION, gResolutionTall);
+                if (!gPal) {    // always 256 lines there
+                    optionsHeight += 18;
+                    OPTION(OPT_VALUE, STR_OPT_RESOLUTION, gResolutionTall);
+                }
                 optionsHeight += 18;
                 OPTION(OPT_VALUE, STR_OPT_ASPECT, gWidescreen);
                 optionsHeight += 18;
@@ -1959,6 +1967,10 @@ struct Inventory
                 }
                 optionsHeight += 18;
                 OPTION(OPT_VALUE, STR_OPT_DETAIL_APPEARANCE, gLara2Wanted);
+#ifdef DEBUG_ROWS
+                OPTION_SWITCH(STR_OPT_INVINCIBLE, gInvincible);
+                OPTION_SWITCH(STR_OPT_DETAIL_FPS, gShowFps);
+#endif
                 loadNote();
                 break;
             }

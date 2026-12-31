@@ -122,6 +122,9 @@ const char* const STR_EN[STR_MAX] = { ""
     , "Appearance"
     , "Targeting"
     , "Takes effect on next load"
+#ifdef DEBUG_ROWS
+    , "Invincible"
+#endif
     , "Shadows"
     , "Water"
     , "VSync"

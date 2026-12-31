@@ -1542,10 +1542,19 @@ ITEM_SIGHT static void drawModelSeen(const ItemObj* item)
     }
 }
 
+#ifdef __SATURN__
+void renderPickupNear(const ItemObj* item);     // saturn/render.cpp
+#endif
+
 ITEM_SIGHT static void drawSpriteSeen(const ItemObj* item)
 {
     if (gCameraViewPos.y <= item->pos.y || !floorHides(item)) {
         drawSprite(item);
+#ifdef __SATURN__
+        if (item->type >= ITEM_PISTOLS && item->type <= ITEM_SCION_HOLDER) {
+            renderPickupNear(item);
+        }
+#endif
     }
 }
 
@@ -1863,6 +1872,9 @@ void ItemObj::collideRoom(int32 height, int32 yOffset) const
     cinfo.setSide(CollisionInfo::ST_RIGHT, floor, ceiling);
 
 // static objects
+#ifdef FLY_TEST
+    if (!FLY_PASS)
+#endif
     room->collideStatic(cinfo, p, height);
 
 // check middle

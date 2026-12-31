@@ -96,6 +96,13 @@ else ifneq ($(PAL_SPEED),full)
 $(error PAL_SPEED is full or slow, not $(PAL_SPEED))
 endif
 
+# PAL_BLEND: at that full speed each PAL frame is drawn between the last two ticks (saturn/tween.h), and the pads are
+# read a field later; 0 leaves both out. Nothing to a 60 Hz Saturn.
+PAL_BLEND ?= 1
+ifeq ($(PAL_BLEND),1)
+CFLAGS  += -DPAL_BLEND
+endif
+
 # HUE_ROWS=1: Visual Enhancements has Remix+, the light multiplied (Multiply Light, tools/huerows.py);
 # 0 leaves out its code and its levels
 HUE_ROWS ?= 1
@@ -138,8 +145,13 @@ endif
 ifdef LOAD_SPOT
 CFLAGS  += -DLOAD_SPOT  # testing: the boot loads the spot file's game (with START_LEVEL: that level first)
 endif
+ifdef DEBUG_BUILD
+# the disc builder's debug build: START+R flies as in a FLY=1 build, the Graphics item has rows for Invincible (off at
+# first) and Show FPS, and Start Game lists every level (without NO_LEVEL_STARTS)
+CFLAGS  += -DTEST_FLY -DDEBUG_ROWS
+endif
 ifdef FLY
-CFLAGS  += -DTEST_FLY    # testing: Lara invincible from the start (common.h FLY_TEST; swim mode is START+R in a debug build)
+CFLAGS  += -DTEST_FLY    # testing: Lara invincible from the start, and flying through doors and objects on and off at START+R (common.h FLY_TEST, main.cpp flyInputTop)
 endif
 ifdef STREAM
 # testing: the room block's bytes, the bytes copied a walk and the walks a room is kept (renderer/roomstream.h),
@@ -495,7 +507,7 @@ build/data/%.PKD: | build/data/%.made ;
 # Original with Tomb Raider's Lara: without the braid and TR2's shapes (tools/braid.py)
 build/data/%.made: $$(if $$(wildcard build/data/$$*.PKD),,FORCE) \
 		tools/pack_level.py tools/braid.py tools/lara2.py tools/tr2pc.py tools/ps1art.py tools/lightfix.py tools/itemtables.py tools/texart.py tools/diet.py tools/trsat.py tools/trpsx.py tools/sfx.py tools/meshstore.py \
-		tools/facepack.py tools/crystalart.py tools/viewfaces.py tools/waterline.py tools/links.py $$(if $$(filter $$*,$(PLANE_LEVELS)),tools/planepack.py) build/planes/$$* $$(wildcard saturn/plane_paint/$$*.txt) $$(wildcard saturn/wall_cuts/$$*.txt) $$(wildcard saturn/view_faces/$$*.txt) $$(wildcard saturn/face_splits/$$*.txt) $$(wildcard saturn/static_trims/$$*.txt) $$(wildcard saturn/static_parts/$$*.txt) $$(wildcard saturn/wall_fixes/$$*.txt) $$(wildcard saturn/no_fast/$$*.txt) $$(wildcard saturn/mips/$$*.txt saturn/mips/$$*/*.png) $$(wildcard saturn/ps1_gaps/$$*.txt) $(wildcard saturn/ps1_gaps/LARA.txt) $$(wildcard tools/mesh_edits/$$*/*.json) \
+		tools/facepack.py tools/faceorder.py tools/faceorder.txt tools/crystalart.py tools/viewfaces.py tools/waterline.py tools/links.py $$(if $$(filter $$*,$(PLANE_LEVELS)),tools/planepack.py) build/planes/$$* $$(wildcard saturn/plane_paint/$$*.txt) $$(wildcard saturn/wall_cuts/$$*.txt) $$(wildcard saturn/view_faces/$$*.txt) $$(wildcard saturn/face_splits/$$*.txt) $$(wildcard saturn/static_trims/$$*.txt) $$(wildcard saturn/static_cuts/$$*.txt) $$(wildcard saturn/static_parts/$$*.txt) $$(wildcard saturn/wall_fixes/$$*.txt) $$(wildcard saturn/no_fast/$$*.txt) $$(wildcard saturn/mips/$$*.txt saturn/mips/$$*/*.png) $$(wildcard saturn/ps1_gaps/$$*.txt) $(wildcard saturn/ps1_gaps/LARA.txt) $$(wildcard tools/mesh_edits/$$*/*.json) \
 		openlara/common.h saturn/vram.h saturn/sound.h build/planes/header_numbers $(DISC)/filelist.txt $(wildcard $(PSXDATA)/*.PSX) \
 		build/data/object_art build/data/switches | check-python
 	FINE_LIGHT=$(FINE_LIGHT) FINE_STEPS=$(FINE_STEPS) OBJECT_ART=$(OBJECT_ART) CRUNCH_LAB=$(CRUNCH_LAB) PS1_PALETTE=0 PS1_LIGHTING=0 BRAID=0 $(call PACK,data)
@@ -503,7 +515,7 @@ build/data/%.made: $$(if $$(wildcard build/data/$$*.PKD),,FORCE) \
 # The other sets (LEVEL_SETS): $(call LEVEL_SET,set,program,its switches[,more it is made from]). What all are made
 # from, $* the level:
 SET_FROM := tools/planepack.py tools/pack_level.py tools/braid.py tools/lara2.py tools/tr2pc.py tools/ps1art.py tools/texart.py tools/diet.py tools/trsat.py tools/trpsx.py tools/sfx.py tools/meshstore.py \
-	tools/facepack.py tools/crystalart.py tools/viewfaces.py tools/waterline.py tools/links.py build/planes/$$* $$(wildcard saturn/plane_paint/$$*.txt) $$(wildcard saturn/wall_cuts/$$*.txt) $$(wildcard saturn/view_faces/$$*.txt) $$(wildcard saturn/face_splits/$$*.txt) $$(wildcard saturn/static_trims/$$*.txt) $$(wildcard saturn/static_parts/$$*.txt) $$(wildcard saturn/wall_fixes/$$*.txt) $$(wildcard saturn/no_fast/$$*.txt) $$(wildcard saturn/mips/$$*.txt saturn/mips/$$*/*.png) $$(wildcard saturn/ps1_gaps/$$*.txt) $(wildcard saturn/ps1_gaps/LARA.txt) $$(wildcard tools/mesh_edits/$$*/*.json) \
+	tools/facepack.py tools/faceorder.py tools/faceorder.txt tools/crystalart.py tools/viewfaces.py tools/waterline.py tools/links.py build/planes/$$* $$(wildcard saturn/plane_paint/$$*.txt) $$(wildcard saturn/wall_cuts/$$*.txt) $$(wildcard saturn/view_faces/$$*.txt) $$(wildcard saturn/face_splits/$$*.txt) $$(wildcard saturn/static_trims/$$*.txt) $$(wildcard saturn/static_cuts/$$*.txt) $$(wildcard saturn/static_parts/$$*.txt) $$(wildcard saturn/wall_fixes/$$*.txt) $$(wildcard saturn/no_fast/$$*.txt) $$(wildcard saturn/mips/$$*.txt saturn/mips/$$*/*.png) $$(wildcard saturn/ps1_gaps/$$*.txt) $(wildcard saturn/ps1_gaps/LARA.txt) $$(wildcard tools/mesh_edits/$$*/*.json) \
 	tools/lightfix.py tools/cornerfit.py $$(wildcard saturn/lights/$$*.json) \
 	tools/itemtables.py build/planes/object_curve $$(wildcard saturn/item_lights/$$*.txt) \
 	openlara/common.h saturn/vram.h saturn/sound.h build/planes/header_numbers $(DISC)/filelist.txt $(wildcard $(PSXDATA)/*.PSX)
