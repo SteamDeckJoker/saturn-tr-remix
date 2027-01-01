@@ -180,9 +180,9 @@ static uint32 monkeyKeys()
             { IK_LEFT, 3, 25, 5 }, { IK_RIGHT, 3, 25, 5 }, { IK_DOWN, 4, 25, 4 },
             { IK_UP | IK_A, 8, 40, 9 }, { IK_UP | IK_A | IK_B, 15, 60, 9 }, { IK_UP | IK_B, 15, 70, 7 }, { IK_B, 10, 60, 6 },
             { IK_A, 5, 30, 3 }, { IK_A | IK_B, 15, 50, 3 }, { IK_A | IK_LEFT, 5, 20, 2 }, { IK_A | IK_RIGHT, 5, 20, 2 }, { IK_A | IK_DOWN, 5, 20, 2 },
-            { IK_L | IK_UP, 15, 60, 4 }, { IK_L | IK_DOWN, 10, 40, 2 }, { IK_X, 5, 25, 1 }, { IK_Z, 5, 25, 1 },
+            { IK_R | IK_UP, 15, 60, 4 }, { IK_R | IK_DOWN, 10, 40, 2 }, { IK_X, 5, 25, 1 }, { IK_Z, 5, 25, 1 },
             { IK_DOWN | IK_B, 20, 60, 4 }, { IK_LEFT | IK_B, 15, 50, 2 }, { IK_RIGHT | IK_B, 15, 50, 2 },
-            { IK_R, 10, 40, 1 }, { 0, 5, 40, 3 },
+            { IK_L, 10, 40, 1 }, { 0, 5, 40, 3 },
         };
         int32 sum = 0;
         for (uint32 i = 0; i < X_COUNT(moves); i++) {

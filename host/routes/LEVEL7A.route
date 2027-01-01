@@ -139,9 +139,9 @@ reach 26 60928 60416
 goto 26 60928 60928 64
 attempt 25 64000 60928 12
 face 273
-keys DOWN+L 50
+keys DOWN+R 50
 wait 50
-keys UP+L 1
+keys UP+R 1
 wait 50
 keys DOWN+A 3
 wait 90

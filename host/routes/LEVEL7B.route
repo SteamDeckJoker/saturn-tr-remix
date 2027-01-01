@@ -191,9 +191,9 @@ wait 60
 end
 goto 12 23040 66048
 face 180
-keys UP+L 40
+keys UP+R 40
 wait 20
-keys DOWN+L 1
+keys DOWN+R 1
 wait 40
 jumpkeys UP+A
 jumpkeys LEFT+A

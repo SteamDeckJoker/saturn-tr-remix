@@ -21,7 +21,7 @@ expect secrets 1
 goto 2 78336 40448
 face 0
 draw
-keys UP+L 40
+keys UP+R 40
 fight
 goto 2 78336 44544
 fight

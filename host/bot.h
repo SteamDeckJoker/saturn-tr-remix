@@ -445,7 +445,7 @@ static bool goStraight(int32 x, int32 z, int32 radius, bool walk, int32 maxTicks
                 return false;
             continue;
         }
-        uint32 k = IK_UP | (walk ? IK_L : 0);
+        uint32 k = IK_UP | (walk ? IK_R : 0);
         if (gDashJump && dist > 1800 && abs(d) <= ANGLE(8) && lara()->state == Lara::STATE_RUN) {
             k |= IK_A;  // running jumps: three fifths again as fast as a run
         }
@@ -1609,7 +1609,7 @@ static bool climbAt(int16 heading, int32 x, int32 z, int32 floor)
             {
                 // walked on till she stops at the edge, then straight up
                 for (int32 i = 0; i < 60 && !(i > 4 && standing() && lara()->hSpeed == 0); i++) {
-                    step(IK_UP | IK_L);
+                    step(IK_UP | IK_R);
                 }
             }
             if (way == 3)
@@ -3131,7 +3131,7 @@ static bool pickup(int32 index)
         return false;
     }
     for (int32 i = 0; i < 60 && distTo(item->pos.x, item->pos.z) > 160; i++) {
-        step(IK_UP | IK_L);
+        step(IK_UP | IK_R);
     }
     if (lara()->extraL->weaponState == WEAPON_STATE_READY) {
         holster();  // with guns out Action fires them
@@ -3401,7 +3401,7 @@ static bool collapse(int32 index, int32 deg)
             int32 score = trial([&]() -> int32 {
                 int32 i = 0;
                 for (; i < 120 && tile->state == 0; i++) {
-                    step(IK_UP | IK_L);
+                    step(IK_UP | IK_R);
                 }
                 if (way != 1)
                 {
@@ -3856,7 +3856,7 @@ static uint32 shootKeys(ItemObj* foe, int32 i)
         k |= IK_B;
     }
     if (!aimed && distTo(foe->pos.x, foe->pos.z) < 512 && foe->pos.y < lara()->pos.y - 400) {
-        k = IK_DOWN | IK_L;     // over her head (a bat biting) the guns can't reach it: walked back from under it
+        k = IK_DOWN | IK_R;     // over her head (a bat biting) the guns can't reach it: walked back from under it
     }
     return k;
 }
@@ -4003,7 +4003,7 @@ static bool kite(ItemObj* foe, int32 x0, int32 z0, int32 x1, int32 z1, int32 nea
             // walked the last sector: a run's stop would carry her past the
             // corner, off the platform's edge
             if (k && distTo(tx, tz) < 1024) {
-                k |= IK_L;
+                k |= IK_R;
             }
             if (err > ANGLE(10)) {
                 k |= IK_RIGHT;

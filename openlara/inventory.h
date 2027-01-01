@@ -80,11 +80,13 @@ enum InvSlot {
 
 // Retail's control methods (S_UpdateInput 060374b4, its table at 0x060637fc):
 // what A, B, C, X, Y, Z, L and R do in each, and the Controls page's names.
+// Method 1 has L and R the other way round than retail (L walks, R rolls there):
+// walking is on R, as on the other consoles.
 enum ControlAction { CTRL_JUMP, CTRL_ACTION, CTRL_DRAW, CTRL_STEP_LEFT, CTRL_LOOK, CTRL_STEP_RIGHT, CTRL_WALK, CTRL_ROLL };
 static const uint16 kControlKeys[8] = { IK_A, IK_B, IK_C, IK_X, IK_Y, IK_Z, IK_L, IK_R };
 static const uint16 kControlInputs[8] = { IN_JUMP, IN_ACTION, IN_WEAPON, IN_STEP_LEFT, IN_LOOK, IN_STEP_RIGHT, IN_WALK, IN_ROLL };
 static const uint8 kControlMethods[3][8] = {
-    { CTRL_JUMP, CTRL_ACTION, CTRL_DRAW, CTRL_STEP_LEFT, CTRL_LOOK, CTRL_STEP_RIGHT, CTRL_WALK, CTRL_ROLL },
+    { CTRL_JUMP, CTRL_ACTION, CTRL_DRAW, CTRL_STEP_LEFT, CTRL_LOOK, CTRL_STEP_RIGHT, CTRL_ROLL, CTRL_WALK },
     { CTRL_JUMP, CTRL_ACTION, CTRL_ROLL, CTRL_LOOK, CTRL_WALK, CTRL_DRAW, CTRL_STEP_LEFT, CTRL_STEP_RIGHT },
     { CTRL_ROLL, CTRL_ACTION, CTRL_JUMP, CTRL_DRAW, CTRL_WALK, CTRL_LOOK, CTRL_STEP_LEFT, CTRL_STEP_RIGHT }
 };
