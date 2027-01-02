@@ -6,8 +6,8 @@ ENTRY(start)
 MEMORY
 {
     HWRAM (rwx) : ORIGIN = 0x06004000, LENGTH = 0x000FC000
-    LWCODE (rwx) : ORIGIN = 0x002FC300, LENGTH = 0x3C00     /* common.h LOW_CODE_BYTES, under the trace's header */
-    MUSEUM (rwx) : ORIGIN = 0x002F5C00, LENGTH = 0x1400     /* common.h MUSEUM_ADDR, MUSEUM_BYTES */
+    LWCODE (rwx) : ORIGIN = 0x002FBF00, LENGTH = 0x4000     /* common.h LOW_CODE_BYTES, under the trace's header */
+    MUSEUM (rwx) : ORIGIN = 0x002F5800, LENGTH = 0x1400     /* common.h MUSEUM_ADDR, MUSEUM_BYTES */
 }
 
 SECTIONS

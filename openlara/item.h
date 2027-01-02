@@ -1548,11 +1548,16 @@ ITEM_SIGHT static void drawModelSeen(const ItemObj* item)
 
 #ifdef __SATURN__
 void renderPickupNear(const ItemObj* item);     // saturn/render.cpp
+bool renderPickupModel(const ItemObj* item);
 #endif
 
 ITEM_SIGHT static void drawSpriteSeen(const ItemObj* item)
 {
     if (gCameraViewPos.y <= item->pos.y || !floorHides(item)) {
+#ifdef PICKUP_3D
+        if (renderPickupModel(item))
+            return;
+#endif
         drawSprite(item);
 #ifdef __SATURN__
         if (item->type >= ITEM_PISTOLS && item->type <= ITEM_SCION_HOLDER) {

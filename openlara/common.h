@@ -1787,7 +1787,7 @@ struct ExtraInfoEnemy
 };
 
 #define ENEMIES_EXTRA_BYTES (((MAX_ENEMIES * sizeof(ExtraInfoEnemy)) + 15) & ~15u)
-#define LOW_CODE_BYTES      0x3C00              // saturn.ld LWCODE
+#define LOW_CODE_BYTES      0x4000              // saturn.ld LWCODE
 #ifdef FMV_PS1
 #define VIDEO_CODE_BYTES    0x2E00              // the video player's code while none plays (saturn/fmv.cpp)
 #else
@@ -1804,7 +1804,7 @@ struct ExtraInfoEnemy
 #define SAVE_AREA_ADDR      (LOW_RAM_TOP - ENEMIES_EXTRA_BYTES - SAVEGAME_SIZE)
 #define LOW_LEVEL_TOP       SAVE_AREA_ADDR
 // The creature museum's code and tables (museum.h), at the end of what a level loaded for it may take; the linker's too
-#define MUSEUM_ADDR         0x002F5C00
+#define MUSEUM_ADDR         0x002F5800
 #define MUSEUM_BYTES        0x1400
 
 struct ItemObj

@@ -84,6 +84,11 @@ CRUNCH_LAB ?= 0
 PS1_PALETTE ?= 1
 PS1_LIGHTING ?= 1
 CFLAGS  += -DPS1_LIGHTING=$(PS1_LIGHTING)
+# weapons, ammunition and medipacks lie there as the inventory's models (saturn/render.cpp); 0: as sprites
+PICKUP_3D ?= 1
+ifneq ($(PICKUP_3D),0)
+CFLAGS  += -DPICKUP_3D -Wa,--defsym,PICKUP_3D=1
+endif
 ifdef START_LIGHTING
 CFLAGS  += -DSTART_LIGHTING=$(START_LIGHTING)     # testing: Visual Enhancements at the start, 0 Original, 1 Remix, 2 Remix+, 3 Remaster, 4 Remaster+
 endif

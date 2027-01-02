@@ -439,6 +439,9 @@ static __attribute__((section(".lowcode"), noinline, optimize("Os"))) int32 ring
     return 0;
 }
 
+#ifdef PICKUP_3D
+static void pickupUnder(uint32 type, int32_t* m, render::PoseLit &l);
+#endif
 void renderModelUnder(const ItemObj* item)
 {
     if (gItemCount == MAX_DRAW_ITEMS || gGivenCount == MAX_GIVEN)
@@ -458,6 +461,9 @@ void renderModelUnder(const ItemObj* item)
     l.view[1] = int16(gLightView.y);
     l.view[2] = int16(gLightView.z);
     l.pad = ringOrder(item);
+#ifdef PICKUP_3D
+    pickupUnder(item->type, gGiven[gGivenCount], l);
+#endif
     c->args[0] = -1;
     c->args[1] = ++gGivenCount;
 }
@@ -573,6 +579,11 @@ __attribute__((section(".blockdraw"), noinline)) void renderPickupNear(const Ite
     enum { UNDER_FARTHER = 120 };
     gCalls[gCallCount - 1].args[5] = gCameraViewPos.y > item->pos.y ? UNDER_FARTHER
         : -20 * int32(shadowBuckets(item, item->pos.y) >> MESH_ON_FLOOR_SHIFT);    // 19.5 units a bucket
+#ifdef PICKUP_3D
+    if (gPs1Colours) {
+        gCalls[gCallCount - 1].args[3] = 128 << 5;      // its own colours, the same in the darkest corner (Andreas' wish)
+    }
+#endif
 }
 
 void renderShadowCall(const ItemObj* item, int32 floor, int32 size)
@@ -681,6 +692,9 @@ static void bodiesLevelLow()
 }
 
 uint32 renderHighNeed();
+#ifdef PICKUP_3D
+static bool gPickupsOff;        // no room for the pickups' models: sprites
+#endif
 // The rooms' lights where high work RAM has no room for them, and a big level's portals with them: in low. Else null.
 static render::RoomLights* gRoomLightsLow;
 static Portal* gPortalsLow;
@@ -689,7 +703,11 @@ void renderLevelLow()
 {
     gRoomLightsLow = nullptr;
     gPortalsLow = nullptr;
-    if (osHighLeft() < renderHighNeed())
+#ifdef PICKUP_3D
+    gPickupsOff = false;
+#endif
+    uint32 need = renderHighNeed();
+    if (osHighLeft() < need)
     {
         uint32 portals = 0, lights = 0;
         for (int32 i = 0; i < level.roomsCount; i++)
@@ -697,10 +715,22 @@ void renderLevelLow()
             portals += level.roomsInfo[i].portalsCount;
             lights += level.roomsInfo[i].lightsCount;
         }
-        gRoomLightsLow = (render::RoomLights*)osLowAlloc(level.roomsCount * sizeof(render::RoomLights) + lights * sizeof(Light));
-        if (level.version == PKD_TIGHT) {
+        const uint32 lightBytes = level.roomsCount * sizeof(render::RoomLights) + lights * sizeof(Light);
+        gRoomLightsLow = (render::RoomLights*)osLowAlloc(lightBytes);
+        need -= lightBytes;
+        bool tight = level.version == PKD_TIGHT;
+#ifdef PICKUP_3D
+        tight |= osHighLeft() < need;
+#endif
+        if (tight)
+        {
             gPortalsLow = (Portal*)osLowAlloc(portals * sizeof(Portal));
+            need -= portals * sizeof(Portal);
         }
+#ifdef PICKUP_3D
+        gPickupsOff = osHighLeft() < need;
+        crashLog("PICKLOW", tight | gPickupsOff << 4);
+#endif
     }
     gEased = (render::PoseEased*)osLowAlloc(POSE_EASED_ITEMS * sizeof(render::PoseEased));
     bodiesLevelLow();
@@ -2272,6 +2302,9 @@ LEVEL_START static void hueInit()
 
 // The high work RAM renderLevelInit takes for a level, its rooms' stream included: what the path searches leave
 // there (os.cpp osCellsAlloc).
+#ifdef PICKUP_3D
+static uint32 pickupsHigh();
+#endif
 LEVEL_START_LOW uint32 renderHighNeed()
 {
     uint32 portals = 0, lights = 0;
@@ -2293,6 +2326,9 @@ LEVEL_START_LOW uint32 renderHighNeed()
     if (gHueLoaded.on) {
         bytes += HUE_BYTES + sizeof(gShadeGouraud);
     }
+#endif
+#ifdef PICKUP_3D
+    bytes += pickupsHigh();
 #endif
     return bytes + ROOM_STREAM_BYTES + 256;     // (more than rounding takes)
 }
@@ -2380,6 +2416,9 @@ static render::Command clearCommand()
 }
 
 static void ringLevel(uint8* store);
+#ifdef PICKUP_3D
+static void pickupsLevel(uint8* store);
+#endif
 static void crystalLevel(const uint8* store, uint32 offset);
 
 // A level's draw distance with the PlayStation's light, whose fog ends in black, where that is short of DRAW_FAR: the
@@ -2522,6 +2561,9 @@ LEVEL_START void renderLevelInit()
     }
     const uint8* storeBytes = (const uint8*)store;
     ringLevel((uint8*)store);
+#ifdef PICKUP_3D
+    pickupsLevel((uint8*)store);
+#endif
     crystalLevel(storeBytes, store->crystal);
     render::bodiesFar(store->bodies ? (const uint16_t*)(storeBytes + store->bodies) : nullptr);
     gMips = store->mips ? storeBytes + store->mips : nullptr;
@@ -2828,6 +2870,338 @@ static __attribute__((section(".lowcode"), noinline, optimize("Os"))) void ringL
         }
     }
 }
+
+// --- pickups as models -------------------------------------------------
+
+#ifdef PICKUP_3D
+// Weapons, ammunition and medipacks lie on the floor as the inventory's models. Those a level has stay in high work RAM
+// and their textures in VDP1's VRAM, at the top of the room textures' cache; the ring draws the same ones from there.
+// They are PICKUP_SCALE as large as the ring has them, or they'd be hard to make out: their meshes, nodes and frames are
+// made so as the level starts, and the ring's matrix takes it back (pickupUnder).
+#define PICKUP_SCALE(v)     ((v) * 45 / 32)
+#define PICKUP_UNSCALE(v)   ((v) * 91 >> 7)
+#define PICKUP_KINDS 10
+#ifndef PICKUP_DIM
+#define PICKUP_DIM 0      // steps of 255 darker than the sprites; 0: the room's own light
+#endif
+#define PICKUP_LIGHT 28     // past 255 (pose.s): the ring's pictures are made for its dim light
+#define MAX_PICKUP_TEXTURES 128    // their materials
+static const struct { uint8 type, model; int8 roll, lift; uint16 turn; } kPickups[PICKUP_KINDS] = {
+    { ITEM_PISTOLS,       ITEM_INV_PISTOLS,        0,  -3, 0 },
+    { ITEM_SHOTGUN,       ITEM_INV_SHOTGUN,        5,  37, 0x8000 },
+    { ITEM_MAGNUMS,       ITEM_INV_MAGNUMS,        0,  -3, 0 },
+    { ITEM_UZIS,          ITEM_INV_UZIS,           0,  32, 0 },
+    { ITEM_AMMO_PISTOLS,  ITEM_INV_AMMO_PISTOLS,   0,  21, 0 },
+    { ITEM_AMMO_SHOTGUN,  ITEM_INV_AMMO_SHOTGUN,   0,   2, 0x8000 },
+    { ITEM_AMMO_MAGNUMS,  ITEM_INV_AMMO_MAGNUMS,   0,  19, 0 },
+    { ITEM_AMMO_UZIS,     ITEM_INV_AMMO_UZIS,      0,  21, 0 },
+    { ITEM_MEDIKIT_SMALL, ITEM_INV_MEDIKIT_SMALL,  0,  -4, 0 },
+    { ITEM_MEDIKIT_BIG,   ITEM_INV_MEDIKIT_BIG,    0,   1, 0 },
+};
+static uint32 gPickupKinds;     // those drawn as models, a bit each of kPickups
+
+#define PICKUP_LEVEL __attribute__((section(".lowcode"), noinline, optimize("Os")))
+
+// A record's faces: their bytes.
+PICKUP_LEVEL static uint32 pickupFaces(const uint16* set)
+{
+    const uint16* at = set;
+    uint32 more;
+    do {
+        more = at[1] & SET_MORE;
+        at += 4 + (at[0] + (at[1] & SET_TRIANGLES)) * 6;
+    } while (more);
+    return uint32(at) - uint32(set);
+}
+
+PICKUP_LEVEL static uint32 pickupHead(const uint8* r)
+{
+    const uint32 n = r[10];
+    return (20 + ((n + 3) >> 2) * (r[11] == MESH_LIGHT_NORMALS ? 40 : 24) + (r[11] == MESH_LIGHT_SHADES ? (n + 3) & ~3 : 0) + 3) & ~3;
+}
+
+// To VDP1's VRAM, from VDP2's: words.
+PICKUP_LEVEL static void pickupCopy(uint32 to, const uint8* from, uint32 bytes)
+{
+    volatile uint32* out = (volatile uint32*)(VDP1_VRAM + to);
+    for (uint32 i = 0; i < bytes / 4; i++) {
+        out[i] = ((const volatile uint32*)from)[i];
+    }
+}
+
+// The level's pickups' meshes out of the ring's (ringLevel's, once its offsets are moved) to high work RAM, and their
+// textures to VDP1's VRAM.
+// The kinds the level has or an enemy there leaves, those that have a model.
+PICKUP_LEVEL static uint32 pickupsThere()
+{
+    static const uint8 kDrops[][2] = {      // enemy.h drop
+        { ITEM_PIERRE, ITEM_MAGNUMS }, { ITEM_SKATER, ITEM_UZIS }, { ITEM_COWBOY, ITEM_MAGNUMS }, { ITEM_MR_T, ITEM_SHOTGUN },
+    };
+    uint32 kinds = 0;
+    for (int32 i = 0; i < level.itemsCount; i++)
+    {
+        uint32 type = level.itemsInfo[i].type;
+        for (uint32 d = 0; d < sizeof(kDrops) / sizeof(kDrops[0]); d++) {
+            if (kDrops[d][0] == type) {
+                type = kDrops[d][1];
+            }
+        }
+        for (int32 k = 0; k < PICKUP_KINDS; k++) {
+            kinds |= uint32(type == kPickups[k].type && level.models[kPickups[k].model].count > 0) << k;
+        }
+    }
+    return kinds;
+}
+
+// The high work RAM pickupsLevel will take (before ringLevel moves the store's offsets).
+PICKUP_LEVEL static uint32 pickupsHigh()
+{
+    const uint8* store = (const uint8*)osMeshStore();
+    const render::MeshStore* s = (const render::MeshStore*)store;
+    uint32 ringBytes, bytes = 0;
+    const uint8* ring = (const uint8*)osRingMeshes(ringBytes);
+    if (gPickupsOff || !gPs1Colours || !s->ring || !ring)
+        return 0;
+    const uint32 kinds = pickupsThere();
+    for (int32 k = 0; k < PICKUP_KINDS; k++)
+    {
+        const Model &m = level.models[kPickups[k].model];
+        for (int32 j = m.start; kinds >> k & 1 && j < m.start + m.count; j++)
+        {
+            const uint32 r = ((const uint16*)(store + s->index))[j];
+            if (r == 0xFFFF)
+                continue;
+            const uint32 head = ((const uint32*)(store + s->records))[r];
+            const uint32 set = ((const uint32*)(store + s->faceSets))[r] + s->faceSets;
+            bytes += pickupHead(ring + head - s->ring) + pickupFaces((const uint16*)(ring + set - s->ring)) + 16;
+        }
+    }
+    return bytes;
+}
+
+// A model's record, nodes and frames PICKUP_SCALE as large.
+PICKUP_LEVEL static void pickupGrow(int16* at, int32 count)
+{
+    for (; count; count--, at++) {
+        *at = int16(PICKUP_SCALE(*at));
+    }
+}
+
+PICKUP_LEVEL static void pickupGrowRecord(uint8* r)
+{
+    pickupGrow((int16*)r, 4);               // its sphere
+    pickupGrow((int16*)(r + 16), 1);        // its bound
+    const bool lit = r[11] == MESH_LIGHT_NORMALS;
+    int16* at = (int16*)(r + 20);
+    for (int32 n = r[10]; n > 0; n -= 4, at += 12)
+    {
+        if (lit) {
+            at += 8;
+        }
+        pickupGrow(at, 12);
+    }
+}
+
+PICKUP_LEVEL static void pickupGrowPose(const Model &m)
+{
+    for (int32 j = 0; j < m.count - 1; j++) {
+        pickupGrow((int16*)&level.nodes[m.nodeIndex + j].pos, 3);
+    }
+    const Anim &a = level.anims[m.animIndex];
+    int16* f = (int16*)((uint8*)level.animFrames + a.frameOffset);
+    for (int32 n = a.frameEnd - a.frameBegin; n >= 0; n--, f += 10 + 2 * m.count) {
+        pickupGrow(f, 9);                   // the box, the place
+    }
+}
+
+// The ring's item under the matrix m, lit by l, as large as it was.
+__attribute__((section(".lowcode"), noinline, optimize("Os"))) static void pickupUnder(uint32 type, int32_t* m, render::PoseLit &l)
+{
+    for (int32 k = 0; k < PICKUP_KINDS; k++)
+    {
+        if (kPickups[k].model != type || !(gPickupKinds >> k & 1))
+            continue;
+        for (int32 i = 0; i < 12; i++) {
+            if ((i & 3) != 3) {
+                m[i] = PICKUP_UNSCALE(m[i]);
+            }
+        }
+        for (int32 i = 0; i < 3; i++) {
+            l.view[i] = int16(PICKUP_SCALE(l.view[i]));     // dotted with the matrix's columns
+        }
+    }
+}
+
+PICKUP_LEVEL static void pickupsLevel(uint8* store)
+{
+    gPickupKinds = 0;
+    const render::MeshStore* s = (const render::MeshStore*)store;
+    if (!s->ring || gPickupsOff || !gPs1Colours)     // Original: the game as it was
+        return;
+    const uint32 kinds = pickupsThere();
+    const uint16* index = (const uint16*)(store + s->index);
+    uint32* records = (uint32*)(store + s->records);
+    uint32* sets = (uint32*)(store + s->faceSets);
+    render::Material* mats = (render::Material*)(store + s->materials);
+    const uint32 itemsAt = gDetailPoolVram[0];
+    uint32_t itemBytes;
+    const uint8* itemData = detailItemData(itemBytes);
+    // twice: count the textures' bytes, then put them there
+    uint32 bytes = 0, vram = 0, high = 0;
+    for (int32 pass = 0; pass < 2; pass++)
+    {
+        uint32 to = vram;
+        uint16 tables[MAX_PICKUP_TEXTURES][2];
+        uint32 tableCount = 0;
+        uint16 done[MAX_PICKUP_TEXTURES];
+        uint32 doneCount = 0;
+        for (int32 k = 0; k < PICKUP_KINDS; k++)
+        {
+            if (!(kinds >> k & 1))
+                continue;
+            const Model &m = level.models[kPickups[k].model];
+            if (pass) {
+                pickupGrowPose(m);
+            }
+            for (int32 j = m.start; j < m.start + m.count; j++)
+            {
+                const uint32 r = index[j];
+                if (r == 0xFFFF)
+                    continue;
+                const uint16* set = (const uint16*)((uint8*)sets + sets[r]);
+                const uint32 setBytes = pickupFaces(set);
+                if (pass && gRing)
+                {
+                    const uint8* head = store + records[r];
+                    const uint32 headBytes = pickupHead(head);
+                    uint8* copy = (uint8*)osHighAlloc(headBytes + setBytes);
+                    if (!copy)
+                        return;
+                    memcpy(copy, head, headBytes);
+                    memcpy(copy + headBytes, set, setBytes);
+                    records[r] = uint32(copy) - uint32(store);
+                    sets[r] = uint32(copy + headBytes) - uint32(sets);
+                    high += headBytes + setBytes;
+                }
+                if (pass) {
+                    pickupGrowRecord(store + records[r]);
+                }
+                const uint16* at = set;
+                uint32 more;
+                do {
+                    const uint32 n = at[0] + (at[1] & SET_TRIANGLES);
+                    more = at[1] & SET_MORE;
+                    at += 4;
+                    for (uint32 f = 0; f < n; f++, at += 6)
+                    {
+                        uint32 d = 0;
+                        while (d < doneCount && done[d] != at[4]) {
+                            d++;
+                        }
+                        if (d < doneCount || doneCount == MAX_PICKUP_TEXTURES)
+                            continue;
+                        done[doneCount++] = at[4];
+                        uint32* w = (uint32*)&mats[at[4]];
+                        if ((w[0] >> 16 & 15) == 4)
+                            continue;       // a polygon
+                        const uint32 texels = (w[2] >> 16) * 8 - itemsAt, table = (w[1] & 0xFFFF) * 8 - itemsAt;
+                        const uint32 size = (((w[2] >> 8 & 0xFF) * 8 * (w[2] & 0xFF) / 2) + 31) & ~31;
+                        if (texels >= itemBytes)
+                            continue;
+                        uint32 t = 0;
+                        while (t < tableCount && tables[t][0] != table >> 3) {
+                            t++;
+                        }
+                        const bool own = t == tableCount && table < itemBytes;
+                        if (own)
+                        {
+                            tables[t][0] = table >> 3;      // colour tables are 32 bytes apart
+                            tables[t][1] = to >> 3;
+                            tableCount++;
+                        }
+                        if (pass)
+                        {
+                            if (own) {
+                                pickupCopy(to, itemData + table, 32);
+                            }
+                            pickupCopy(to + (own ? 32 : 0), itemData + texels, size);
+                            w[2] = (to + (own ? 32 : 0)) >> 3 << 16 | (w[2] & 0xFFFF);
+                            if (table < itemBytes) {
+                                w[1] = (w[1] & 0xFFFF0000) | tables[t][1];
+                            }
+                        }
+                        to += size + (own ? 32 : 0);
+                    }
+                } while (more);
+            }
+        }
+        if (!pass)
+        {
+            bytes = to;
+            if (!bytes || !detailItemsFit(bytes) || !(vram = detailReserveTop(bytes)))
+                return;
+        }
+    }
+    gPickupKinds = kinds;
+    crashLog("PICKUP", high << 16 | bytes);
+}
+
+// Whether a pickup's place shows in what the frame has of its room.
+__attribute__((section(".blockdraw"), noinline)) static bool pickupSeen(const ItemObj* item)
+{
+    const Matrix &m = matrixGet();      // the view's
+    const int32 x = item->pos.x - gCameraViewPos.x, y = item->pos.y - gCameraViewPos.y, z = item->pos.z - gCameraViewPos.z;
+    const int32 depth = (m.e20 * x + m.e21 * y + m.e22 * z) >> FIXED_SHIFT;
+    if (depth < 64 || depth >= VIEW_MAX_F >> FIXED_SHIFT)
+        return false;
+    const int32 sx = FRAME_WIDTH / 2 + (((m.e00 * x + m.e01 * y + m.e02 * z) >> FIXED_SHIFT) << 8) / depth;
+    const int32 sy = FRAME_HEIGHT / 2 + (((m.e10 * x + m.e11 * y + m.e12 * z) >> FIXED_SHIFT) << 8) / depth;
+    return sx >= viewport.x0 && sx < viewport.x1 && sy >= viewport.y0 && sy < viewport.y1;
+}
+
+// A pickup as its model; false: as its sprite.
+__attribute__((section(".blockdraw"), noinline)) bool renderPickupModel(const ItemObj* item)
+{
+    for (int32 k = 0; k < PICKUP_KINDS; k++)
+    {
+        if (kPickups[k].type != item->type)
+            continue;
+        if (!(gPickupKinds >> k & 1) || gItemCount == MAX_DRAW_ITEMS)
+            return false;
+        render::CallRecord* c = call(render::CALL_MODEL, gItemCount);
+        if (!c)
+            return true;
+        render::ItemRecord &r = gItems[gItemCount++];
+        memcpy(&r.item, item, sizeof(r.item));
+        const uint32 type = kPickups[k].model;
+        r.item.type = type;
+        r.item.animIndex = level.models[type].animIndex;
+        r.item.frameIndex = level.anims[r.item.animIndex].frameBegin;
+        r.item.visibleMask = 0xFFFFFFFF;
+        r.item.intensity = PICKUP_LIGHT;            // the same in the darkest corner (Andreas' wish)
+        r.item.pos[1] -= PICKUP_SCALE(kPickups[k].lift);
+        r.item.angle[0] = 0;                        // the game turns it to Lara as she nears (object.h Pickup::collide)
+        // its good side to where it is first seen from, and so it lies from then on (headOffset: that turn, and a bit)
+        uint16 &kept = const_cast<ItemObj*>(item)->headOffset;
+        uint32 turn = kept;
+        if (!turn)
+        {
+            turn = uint16(phd_atan(gCameraViewPos.z - item->pos.z, gCameraViewPos.x - item->pos.x)) | 1;
+            if (pickupSeen(item)) {
+                kept = turn;
+            }
+        }
+        r.item.angle[1] = int16(turn + kPickups[k].turn);
+        r.item.angle[2] = kPickups[k].roll * 182;
+        r.room = uint16(item->room - rooms);
+        r.index = uint16(item - items);
+        c->args[0] = item - items;
+        c->flags |= FACE_GRID | MESH_SORTED_NEAR | shadowBuckets(item, item->pos.y);
+        return true;
+    }
+    return false;
+}
+#endif
 
 static void crystalLevel(const uint8* store, uint32 offset)
 {

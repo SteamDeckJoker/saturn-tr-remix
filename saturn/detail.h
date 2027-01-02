@@ -67,6 +67,8 @@ const uint8_t* detailTexels(uint32_t key);
 // at the next detailItemUpload, and the rest of the cache goes on serving the
 // scene behind the inventory.
 void detailItemInit(const uint8_t* data, uint32_t size);
+const uint8_t* detailItemData(uint32_t &size);     // what detailItemInit was given
+bool detailItemsFit(uint32_t size);         // room for them still with size taken off the top (detailReserveTop)
 void detailSuspend();
 void detailResume();
 
