@@ -2731,10 +2731,10 @@ LEVEL_START void renderLevelInit()
     crashLog("STREAM", stream);
     render::streamInit((uint8_t*)highAlloc(stream), stream, gGeometry, level.roomsCount, roomSource);
 #ifdef HUE_ROWS
-    gShadowsDarken = !gHueMarks;
+    gShadowsDarken = gPs1Colours && !gHueMarks;     // Original: the game as it was
     raysLevel(shaftLevel() && !gHueMarks);
 #else
-    gShadowsDarken = true;
+    gShadowsDarken = gPs1Colours;
     raysLevel(shaftLevel());
 #endif
 }

@@ -51,6 +51,8 @@ static RectMinMax gShaftClip[SHAFT_LEVEL_MOST];     // what the picture shows of
 
 SHAFT_CODE bool shaftLevel()
 {
+    if (!gPs1Colours)
+        return false;   // Original: the game as it was
     for (uint32 i = 0; i < sizeof(kShafts) / sizeof(kShafts[0]); i++) {
         if (kShafts[i].level == gLevelID)
             return true;
@@ -60,6 +62,8 @@ SHAFT_CODE bool shaftLevel()
 
 SHAFT_CODE void shaftSeen(int32 room)
 {
+    if (!gPs1Colours)
+        return;
     if (gShaftLevel != uint32(gLevelID))
     {
         gShaftLevel = gLevelID;
