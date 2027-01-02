@@ -3625,6 +3625,9 @@ def s32(v):
     return v - 0x100000000 if v >= 0x80000000 else v
 
 
+GLYPH_PLUS = 75         # openlara/draw.h char_map
+
+
 def borrow_title_glyphs(lvl, data_dir):
     """The levels' fonts stop short of the passport's arrow glyphs ($l, $m),
     which only TITLE has: copy the missing ones in. The font's sprites must be
@@ -3636,6 +3639,14 @@ def borrow_title_glyphs(lvl, data_dir):
     title = trsat.load(data_dir, "TITLE")
     _, count, start = lvl.sprite_sequences[seq]
     _, title_count, title_start = next(s for s in title.sprite_sequences if s[0] == ITEM["GLYPHS"])
+    # Four levels (2, 4, 5, 10C) have a bracket where the others have the plus, the last letter of Remix+
+    data = bytearray(lvl.sprite_tex_data)
+    own, plus = lvl.sprite_textures[start + GLYPH_PLUS], title.sprite_textures[title_start + GLYPH_PLUS]
+    if own["l"] != plus["l"]:
+        for key, size in (("tile", plus["w"] * plus["h"] // 2), ("clut", 32)):
+            data[own[key] * 8:own[key] * 8 + size] = title.sprite_tex_data[plus[key] * 8:plus[key] * 8 + size]
+        own.update({key: plus[key] for key in "ltrb"})
+        lvl.sprite_tex_data = bytes(data)
     if count >= title_count:
         return
 
