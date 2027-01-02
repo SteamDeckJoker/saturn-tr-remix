@@ -85,6 +85,7 @@ table (TextureTable.object_art); they have no mip levels.
 import bisect
 import collections
 import copy
+import functools
 import math
 import os
 import re
@@ -1860,6 +1861,17 @@ def crunch_lab():
     return os.environ.get("CRUNCH_LAB") == "1"
 
 
+@functools.lru_cache(None)
+def remaster_art():
+    """{room texture: its picture, h x w x 3, 0 .. 31} of the remaster's textures brought to the Saturn's sizes
+    (tools/remaster.py), from the file REMASTER_TEX names (a test's; none without it)."""
+    path = os.environ.get("REMASTER_TEX")
+    if not path:
+        return {}
+    with np.load(path) as art:
+        return {int(name): art[name].astype(np.float64) for name in art.files}
+
+
 class TextureTable:
     """Texture entries as VDP1 command fields, plus the blob loaded at
     VRAM_TEX_BASE. Room textures come first with fixed indices (animated
@@ -1873,6 +1885,7 @@ class TextureTable:
         self.lvl = lvl
         self.sub = bytearray(whole_textures(lvl))
         self.mips = {}      # (full-res offset, factor) -> a mip level's 4-bit texels (room_art)
+        self.remastered = set()     # the room textures drawn from the remaster (remaster_art)
         self.plain = None   # the room textures' sources before room_art's rework (shade_source)
         self.blob = bytearray()
         self.obj_off = self.add_segment(lvl.object_tex_data)
@@ -2082,7 +2095,7 @@ class TextureTable:
         for i, t in enumerate(self.lvl.room_textures):
             if "derived" not in t:
                 groups.setdefault(t["sub"][0] * 8, []).append(i)
-        kept, diffs, by_looks = [], [], []
+        kept, diffs, by_looks, remastered = [], [], [], []
         for offset, members in groups.items():
             t = self.lvl.room_textures[members[0]]
             w, h = t["w"] * 2, t["h"] * 2
@@ -2114,6 +2127,10 @@ class TextureTable:
                 continue
             texels, colors, d = found
             diffs.append(d)
+            drawn = remaster_art().get(members[0])
+            if drawn is not None and not transparent and drawn.shape[:2] == texels.shape:
+                texels, colors = texart.kmeans_fit(drawn, np.ones(texels.shape, bool), False, 0)
+                remastered += members
             colors = [ps1art.lit(c, held) for c in colors]
             pixels = texart.pack_texels(texels)
             self.sub[offset:offset + len(pixels)] = pixels
@@ -2123,6 +2140,9 @@ class TextureTable:
                 for level in range(ROOM_TABLES):
                     struct.pack_into(">16H", self.blob, colr + level * TABLE_BYTES, *colors)
         self.derived_follow()
+        if remastered:
+            print(f"{self.lvl.name}: {len(remastered)} room textures the remaster's")
+        self.remastered = set(remastered)
         if ps1:
             print(f"{self.lvl.name}: {len(self.lvl.room_textures) - len(kept)} of {len(self.lvl.room_textures)} room textures "
                   f"the PlayStation's (mean difference {sum(diffs) / max(len(diffs), 1):.2f} of 31, at most {max(diffs, default=0):.2f}); "
@@ -2149,7 +2169,8 @@ class TextureTable:
                 raise ValueError(f"room textures at {offset:#x} share texels but not colour tables")
             attr = TEX_ATTR_AKILL if any(self.entries[i][3] & TEX_ATTR_AKILL for i in members) else 0
             texels = texart.texels_of(bytes(self.sub[offset:offset + w * h // 2]), w, h)
-            texels, colors = texart.bands_reweighted(texels, colors, bool(attr))
+            if members[0] not in self.remastered or os.environ.get("REMASTER_REWORK") == "1":
+                texels, colors = texart.bands_reweighted(texels, colors, bool(attr))
             pixels = texart.pack_texels(texels)
             self.sub[offset:offset + len(pixels)] = pixels
             tables = [colors]
