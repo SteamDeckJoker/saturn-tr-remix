@@ -975,9 +975,12 @@ static volatile uint32_t* jobLast(const MeshJob &job)
 static MeshProject gPiecesProject;
 
 // Each job's claim (tasClaim's bit 7) by the CPU that projects it, the slave's marked projected once it has
-// (verticesHelp): cleared as the job is fed.
+// (verticesHelp): cleared as the job is fed. The slave says at once which of the two it does with its job.
 static uint8_t gJobClaims[MAX_DRAWS] __attribute__((aligned(16)));
+#define JOB_CLAIMED     0x80
 #define JOB_PROJECTED   0x81
+#define JOB_FACES       0x82    // ... the draw's faces made there too: none of the master's
+#define JOB_PROJECTING  0x84    // ... its vertices alone
 #define JOB_MASTERS     (FACE_WOBBLE | FACE_WATERLINE)  // a draw's flags that keep its job on the master
 
 static inline uint32_t jobBytes(const MeshJob &job)
@@ -1346,10 +1349,13 @@ void verticesMeshesStart(uint32_t &wait)
 
 // What verticesDraws has for few draws or few frames, apart from it: the loop every draw runs stays small in the cache.
 
-// Job j, the slave's: projected there.
-static __attribute__((noinline)) void drawSlaves(int32_t j, uint32_t &wait)
+// Job j, the slave's: projected there, or false if its faces are made there too.
+static __attribute__((noinline)) bool drawSlaves(int32_t j, uint32_t &wait)
 {
     volatile uint8_t* claim = uncached(gJobClaims + j);
+    while (*claim == JOB_CLAIMED);      // a few instructions of the slave's
+    if (*claim == JOB_FACES)
+        return false;
     if (*claim != JOB_PROJECTED)
     {
         uint32_t w0 = ticks();
@@ -1359,6 +1365,7 @@ static __attribute__((noinline)) void drawSlaves(int32_t j, uint32_t &wait)
         wait += ticksCycles(w0, ticks());
     }
     cacheDrop(gJobs[j].out, jobBytes(gJobs[j]));
+    return true;
 }
 
 // Job j written by the DSP: one look for every job up to last, unless the DSP is still on them.
@@ -1406,8 +1413,9 @@ static __attribute__((noinline)) void drawOther(uint32_t draw, int32_t j)
     }
 }
 
-void verticesDraws(uint32_t from, uint32_t to, const Vertex** made, uint32_t &wait)
+uint32_t verticesDraws(uint32_t from, uint32_t to, const Vertex** made, uint32_t &wait)
 {
+    uint32_t slaves = 0;
     int32_t last = -1;
     for (uint32_t k = to; k > from && last < 0; ) {
         last = gJobOfDraw[--k];
@@ -1421,6 +1429,12 @@ void verticesDraws(uint32_t from, uint32_t to, const Vertex** made, uint32_t &wa
         if (uint32_t(j) >= BODY_PIECE)
         {
             // none, or a body's later piece, projected at its first
+            if (j >= 0 && *uncached(gJobClaims + j - BODY_PIECE) == JOB_FACES)
+            {
+                *made = nullptr;
+                slaves++;
+                continue;
+            }
             *made = j < 0 ? nullptr : gJobs[j - BODY_PIECE].out + d.bucket;
             continue;
         }
@@ -1429,7 +1443,11 @@ void verticesDraws(uint32_t from, uint32_t to, const Vertex** made, uint32_t &wa
         const uint32_t masters = d.flags & JOB_MASTERS;
         if (!masters && !tasClaim(uncached(gJobClaims + j)))
         {
-            drawSlaves(j, wait);
+            if (!drawSlaves(j, wait))
+            {
+                *made = nullptr;
+                slaves++;
+            }
             continue;
         }
         if (j >= gJobsWritten) {
@@ -1447,29 +1465,118 @@ void verticesDraws(uint32_t from, uint32_t to, const Vertex** made, uint32_t &wa
             meshShadesAsm(job.out, job.parts->count, job.parts->shades, job.xform->ambient);
         }
     }
+    return slaves;
 }
 
-void verticesHelp(uint32_t count, uint32_t &wait)
+// Whether the master, its draws up to made projected, has as much left before the draws that go with draw i (its
+// parents, a body's pieces) as those take: else it would only wait for them at its end.
+static __attribute__((noinline)) bool helpPays(int32_t i, uint32_t made, const HelpFaces &own)
+{
+    enum { MESH_WEIGHT = 16 };      // what a mesh takes beside its faces, in faces
+    int32_t weight = 0;
+    for (const uint8_t* from = nullptr; i >= 0; i--)
+    {
+        const int32_t j = gJobOfDraw[i];
+        if (j < 0 || j >= BODY_PIECE)
+            continue;
+        const MeshJob &job = gJobs[j];
+        weight += job.parts->faces + MESH_WEIGHT;
+        const uint8_t* corners = (const uint8_t*)job.out - (jobBody(job) ? 0 : own.back(i));
+        from = !from || corners < from ? corners : from;
+        if ((const uint8_t*)job.out <= from)
+            break;
+    }
+    for (int32_t k = made; k < i && weight > 0; k++)
+    {
+        const int32_t j = gJobOfDraw[k];
+        if (j >= 0 && j < BODY_PIECE) {
+            weight -= gJobs[j].parts->faces + MESH_WEIGHT;
+        }
+    }
+    return weight <= 0;
+}
+
+void verticesHelp(uint32_t count, uint32_t &wait, const HelpFaces &own)
 {
     bool written = false;   // the first job it takes is the last of them: that one there, they all are (gJobsWritten)
     MeshProject mp = gPiecesProject;
     mp.wobble = nullptr;
-    for (int32_t i = int32_t(count) - 1; i >= 0; i--)
+    bool whole = true;      // the draws' faces too, from the last back to the first that is the master's to make
+    // A mesh joined to its parent has corners on vertices of draws before its own (FaceSet.back): its faces wait for
+    // those, and are made with theirs, in the draws' order.
+    uint16_t held[HELP_HELD];
+    int32_t n = 0, heldFaces = 0;
+    const uint8_t* from = nullptr;      // where the held draws' corners begin
+    int32_t i = int32_t(count) - 1, masters = -1;
+    for (; i >= 0; i--)
     {
         const int32_t j = gJobOfDraw[i];
-        if (j < 0 || j >= BODY_PIECE || gDraws[i].flags & JOB_MASTERS)
+        if (j < 0 || j >= BODY_PIECE)
+            continue;       // none, or a body's later piece: with its first
+        if (gDraws[i].flags & JOB_MASTERS)
+        {
+            whole = false;
+            if (masters < 0) {
+                masters = i;
+            }
             continue;
+        }
         if (!tasClaim(uncached(gJobClaims + j)))
-            return;     // the master's, and those before it
+            break;          // the master's, and those before it
+        const MeshJob &job = gJobs[j];
+        int32_t pieces = 1;
+        if (whole)
+        {
+            while (uint32_t(i + pieces) < count && gJobOfDraw[i + pieces] == j + BODY_PIECE) {
+                pieces++;
+            }
+            heldFaces += job.parts->faces;
+            whole = n + pieces <= HELP_HELD && own.room(heldFaces) && (n || helpPays(i, *own.made, own));
+            for (int32_t k = 0; whole && k < pieces; k++) {
+                whole = own.takes(i + k);
+            }
+        }
+        *uncached(gJobClaims + j) = whole ? JOB_FACES : JOB_PROJECTING;
+        *own.left = i;
         if (!written)
         {
             jobWritten(j, wait);
             written = true;
         }
-        const MeshJob &job = gJobs[j];
         cacheDrop(job.out, jobBytes(job));     // as the DSP left them
         meshProject(mp, j, i);
-        *uncached(gJobClaims + j) = JOB_PROJECTED;
+        if (whole)
+        {
+            for (int32_t k = pieces - 1; k >= 0; k--)
+            {
+                const uint8_t* corners = (const uint8_t*)(job.out + (pieces > 1 ? gDraws[i + k].bucket : 0)) - own.back(i + k);
+                from = !n || corners < from ? corners : from;
+                held[n++] = uint16_t(i + k);
+            }
+        }
+        else
+        {
+            *uncached(gJobClaims + j) = JOB_PROJECTED;
+        }
+        if (n && (const uint8_t*)job.out <= from && masters < 0)
+        {
+            own.faces(held, n);
+            n = heldFaces = 0;
+        }
+    }
+    if (n)
+    {
+        // the rest of their corners the master's: its draws up to there projected
+        const int32_t last = masters > i ? masters : i;
+        if (*own.made <= uint32_t(last))
+        {
+            uint32_t w0 = ticks();
+            while (*own.made <= uint32_t(last)) {
+                busPause();
+            }
+            wait += ticksCycles(w0, ticks());
+        }
+        own.faces(held, n);
     }
 }
 
