@@ -244,21 +244,63 @@ def tables(pictures):
 FLIPPED = (trsat.MESH_R_FLIP_TEX, trsat.MESH_R_FLIP_TRANSP)
 
 
-def old_bytes(lvl, faces):
-    """What the textures of the faces take in VDP1's memory now, and how many textures
-    they are for the renderer."""
-    taken, entries = {}, set()
-    for kind, idx, flags in faces:
-        if kind in FLAT:
-            continue
-        whole = kind == trsat.MESH_T_TEX_WHOLE
-        three = not whole and kind in trsat.MESH_TRIANGLES
-        t = lvl.object_textures[flags & 0x1FFF if whole else flags & 0xFFF if three else flags >> 4]
-        tile = t["sub"][diet.TRIANGLE_VARIANT[flags >> 12] - 1] if three else t["tile"]
-        turned_too = kind in (trsat.MESH_R_TEX, trsat.MESH_R_TRANSP) and t["h"] >= 2 * t["w"] and t["h"] % 8 == 0    # a transposed copy
-        entries.add((tile, turned_too, kind in FLIPPED, kind in CLEAR))
-        taken[tile] = max(taken.get(tile, 0), t["w"] * t["h"] // 2 * (1 + bool(turned_too)) + 32)
-    return sum(taken.values()), len(entries)
+def old_bytes(lvl, faces, others):
+    """What the textures of the faces take in VDP1's memory now that none of the others has, and how many textures
+    all of theirs are for the renderer."""
+    def seen(faces):
+        for kind, idx, flags in faces:
+            if kind in FLAT:
+                continue
+            whole = kind == trsat.MESH_T_TEX_WHOLE
+            three = not whole and kind in trsat.MESH_TRIANGLES
+            t = lvl.object_textures[flags & 0x1FFF if whole else flags & 0xFFF if three else flags >> 4]
+            tile = t["sub"][diet.TRIANGLE_VARIANT[flags >> 12] - 1] if three else t["tile"]
+            turned_too = kind in (trsat.MESH_R_TEX, trsat.MESH_R_TRANSP) and t["h"] >= 2 * t["w"] and t["h"] % 8 == 0    # a transposed copy
+            size = t["w"] * t["h"] // 2
+            lut = (t["clut"] + tile & 0xFFFF) * 8
+            yield (tile, turned_too, kind in FLIPPED, kind in CLEAR), turned_too, *(
+                lvl.object_tex_data[at:at + n] for at, n in ((tile * 8, size), (lut, 32)))
+    def parts(textures):        # equal ones are stored once (Textures.drop_unread)
+        return {x for _, turned_too, pixels, table in textures
+                for x in [pixels, table, *[("turned", pixels)] * turned_too]}
+    mine, theirs = list(seen(faces)), list(seen(others))
+    freed = parts(mine) - parts(theirs)
+    return (sum(len(x[1] if isinstance(x, tuple) else x) for x in freed),
+            len({x[0] for x in mine} - {x[0] for x in theirs}))
+
+
+class Room:
+    """The level's object texture data with what the faces' textures alone read free for others: the whole of it has to
+    fit VDP1's memory for the packer, which drops what nothing reads only later."""
+
+    def __init__(self, lvl, faces):
+        self.data = bytearray(lvl.object_tex_data)
+        number = lambda kind, flags: (flags & 0x1FFF if kind == trsat.MESH_T_TEX_WHOLE else
+                                      flags & 0xFFF if kind in trsat.MESH_TRIANGLES else flags >> 4)
+        theirs = {number(kind, flags) for kind, _, flags in faces if kind not in FLAT}
+        state = np.zeros(len(self.data) + 1, np.uint8)
+        for which, value in ((True, 1), (False, 0)):        # any other texture's stays
+            for i, t in enumerate(lvl.object_textures):
+                if (i in theirs) == which:
+                    for tile in {t["tile"], *t["sub"]}:
+                        lut = (t["clut"] + tile & 0xFFFF) * 8
+                        state[tile * 8:tile * 8 + t["w"] * t["h"] // 2] = state[lut:lut + 32] = value
+        state[-1] = 0
+        edges = np.flatnonzero(np.diff(np.concatenate([[0], state])))
+        self.free = [[int(a), int(b)] for a, b in zip(edges[::2], edges[1::2])]
+
+    def put(self, blob, step):
+        """Where the bytes lie now, at a multiple of step."""
+        for span in self.free:
+            at = -(-span[0] // step) * step
+            if at + len(blob) <= span[1]:
+                self.data[at:at + len(blob)] = blob
+                self.free.append([at + len(blob), span[1]])
+                span[1] = at
+                return at
+        self.data.extend(bytes(-len(self.data) % step))
+        self.data.extend(blob)
+        return len(self.data) - len(blob)
 
 
 def written(mesh):
@@ -311,7 +353,11 @@ def skinned(lvl, path, lit, extra=0):
                     of[name] += 1
     if not jobs:
         return
-    budget, entries = old_bytes(lvl, [meshes[i].faces[k] for _, faces in jobs.values() for i, k, *_ in faces])
+    mine = {(i, k) for _, faces in jobs.values() for i, k, *_ in faces}
+    new = {lvl.mesh_offsets[i] for i, _ in mine}
+    budget, entries = old_bytes(lvl, [meshes[i].faces[k] for i, k in mine], [
+        face for i, mesh in enumerate(meshes) for k, face in enumerate(mesh.faces)
+        if (i, k) not in mine and (lvl.mesh_offsets[i] not in new or i in {j for j, _ in mine})])
     budget += extra
     sets = []
     for of, faces in jobs.values():
@@ -328,30 +374,28 @@ def skinned(lvl, path, lit, extra=0):
                 break
         else:
             split, low = split or tried, apart
-    room = budget - 32 * sum(min(TABLES, len(groups)) for _, groups in split)
+    free = budget - 32 * sum(min(TABLES, len(groups)) for _, groups in split)
     areas = [[sum(f[5] for f, (g, _) in zip(faces, where) if g == n) for n in range(len(groups))]
              for (_, faces, _), (where, groups) in zip(sets, split)]
     sizes = iter(fitted([(pictures[k], a) for (_, _, pictures), (_, groups), many in zip(sets, split, areas)
-                         for k, a in zip(groups, many)], room))
+                         for k, a in zip(groups, many)], free))
     made = [(name, [(f, *w) for f, w in zip(faces, where)], [smaller(pictures[k], *next(sizes)) for k in groups])
             for (name, faces, pictures), (where, groups) in zip(sets, split)]
     took = sum(p.shape[0] * p.shape[1] // 2 for _, _, pictures in made for p in pictures)
-    data, textures = bytearray(lvl.object_tex_data), list(lvl.object_textures)
+    room, textures = Room(lvl, [meshes[i].faces[k] for i, k in mine]), list(lvl.object_textures)
     for name, faces, pictures in made:
         colours, of = tables(pictures)
         luts = {}
         for k, c in enumerate(colours):
             if c is None:
                 continue
-            data.extend(bytes(-len(data) % 32))
             words = [lit(texart.from_rgb(x)) for x in c]
-            luts[k] = len(data), [texart.from_rgb(x) for x in c]
-            data.extend(struct.pack(">16H", words[0], *words, words[-1]))    # 0 and 15 can be see-through and an end
+            luts[k] = (room.put(struct.pack(">16H", words[0], *words, words[-1]), 32),    # 0 and 15 can be see-through and an end
+                       [texart.from_rgb(x) for x in c])
         number = {}
         for g, picture in enumerate(pictures):
             lut, table = luts[of[g]]
-            tile = len(data) // 8
-            data.extend(texart.pack_texels(texart.nearest_colors(picture, table, range(14)) + 1))
+            tile = room.put(texart.pack_texels(texart.nearest_colors(picture, table, range(14)) + 1), 8) // 8
             h, w = picture.shape[:2]
             t = dict(tile=tile, sub=[1] * 4, clut=(lut // 8 - tile) & 0xFFFF, w=w, h=h, i5=0)
             for flip in sorted({f[2] for f in faces if f[1] == g}):
@@ -360,9 +404,9 @@ def skinned(lvl, path, lit, extra=0):
         for (i, k, idx, *_), g, flip in faces:
             n = number[g, flip]
             meshes[i].faces[k] = (trsat.MESH_R_TEX, tuple(idx), n << 4) if len(idx) == 4 else (trsat.MESH_T_TEX_WHOLE, tuple(idx), n)
-    if len(data) > 0x80000 or len(textures) > 0xFFF:
+    if len(room.data) > 0x80000 or len(textures) > 0xFFF:
         raise ValueError(f"{lvl.name}: no room for the creatures' pictures")
-    lvl.object_tex_data, lvl.object_textures = bytes(data), textures
+    lvl.object_tex_data, lvl.object_textures = bytes(room.data), textures
     blob, put = bytearray(lvl.mesh_data), {}
     for i in sorted({f[0][0] for _, faces, _ in made for f in faces}):
         blob.extend(bytes(-len(blob) % 4))
@@ -371,7 +415,7 @@ def skinned(lvl, path, lit, extra=0):
     lvl.mesh_data, lvl.mesh_offsets = bytes(blob), [put.get(at, at) for at in lvl.mesh_offsets]
     print(f"{lvl.name}: creatures in the N64 version's textures: " + ", ".join(
         f"{name} {len(pictures)} pictures" for name, _, pictures in made)
-        + f"; {took} bytes of {room}, {sum(len({f[1:] for f in faces}) for _, faces, _ in made)} textures where {entries} were")
+        + f"; {took} bytes of {free}, {sum(len({f[1:] for f in faces}) for _, faces, _ in made)} textures where {entries} were")
 
 
 if __name__ == "__main__":
