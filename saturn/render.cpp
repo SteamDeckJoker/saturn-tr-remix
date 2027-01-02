@@ -1623,6 +1623,207 @@ LEVEL_START static void roomTables()
     viewRooms();
 }
 
+// The ways through a door (saturn/doors.txt), the level's. While every leaf stands wholly shut nothing shows through
+// the portal, and the walk leaves it out: no camera is in front of it as renderDoors writes it. Not before a few
+// frames shut, as the pose drawn comes after the state; open again with the tick that starts it, which the slave
+// doesn't walk ahead (main.cpp nextFrame). A door says when it moves (openlara/object.h, gDoorsMoved), and a few of
+// them are looked at each frame besides, for those shutting and for a saved game's.
+struct DoorWay
+{
+    uint8 level;
+    uint8 item;
+    uint8 room;         // as the level's file counts them
+    uint8 portal;       // the portal's place in the room, and the second leaf's item less the first's from bit 6
+};
+#include "doors.h"
+
+struct DoorCut
+{
+    uint8* portal;      // in gPortals
+    uint16 anim;        // the door's shut pose, the first of its model's
+    int16 y;            // the portal's own first corner and facing
+    uint8 facing;
+    uint8 item, second; // its leaves
+    uint8 shut;         // times looked at and found shut, to DOOR_SHUT
+    uint8 room;         // the portal's, as the rooms stand
+};
+#define MAX_DOOR_CUTS   48
+#define DOOR_SHUT       2
+#define DOOR_LOOKS      8       // frames to look at every one in
+#define DOOR_NEAR       16
+#define DOOR_CODE       __attribute__((noinline, section(".itemsight")))
+static DoorCut gDoorCuts[MAX_DOOR_CUTS];
+static int32 gDoorCutCount;
+static uint32 gDoorRooms[(MAX_ROOMS + 31) / 32]; // the rooms with a way left out, a bit each
+
+// The walk's own (renderer/rooms.h roomsFillMore): what shows past a door's leaf and through the slits in its picture
+// is black, painted behind everything where the portal lies on the frame, as a frame keeps what was there before.
+DOOR_CODE static void doorsFill(render::RoomsContext* ctx)
+{
+    const int32_t* m = ctx->view;
+    for (int32 i = 0; i < ctx->listed; i++)
+    {
+        const render::RoomSeen &s = ctx->seen[i];
+        if (!(gDoorRooms[s.room >> 5] >> (s.room & 31) & 1) || s.dropped)
+            continue;
+        const render::RoomLevel &r = ctx->level[s.room];
+        for (const DoorCut* c = gDoorCuts, *end = c + gDoorCutCount; c < end; c++)
+        {
+            if (c->room != s.room || c->shut != DOOR_SHUT || ctx->voids >= ROOM_FILLS)
+                continue;
+            const int16* v = (int16*)c->portal + 4;
+            const int32 o[3] = { (r.x << 8) - ctx->camera[0], -ctx->camera[1], (r.z << 8) - ctx->camera[2] };
+            const int32 axis = c->facing >> 2 & 3;
+            if (((v[axis + 6] + o[axis]) ^ int8(c->facing)) >= 0)
+                continue;       // from behind (a corner the cut leaves alone)
+            int32 p[4][3];      // on the view, in quarter units
+            for (int32 k = 0; k < 4; k++, v += 3)
+            {
+                const int32 dx = (v[0] + o[0]) >> 2, dy = ((k ? v[1] : c->y) + o[1]) >> 2, dz = (v[2] + o[2]) >> 2;
+                for (int32 j = 0; j < 3; j++) {
+                    p[k][j] = (m[4 * j] * dx + m[4 * j + 1] * dy + m[4 * j + 2] * dz) >> FIXED_SHIFT;
+                }
+            }
+            int32 x0 = s.window[2], y0 = s.window[3], x1 = s.window[0], y1 = s.window[1];
+            for (int32 k = 0; k < 8; k++)   // each corner, then where the side from it passes DOOR_NEAR
+            {
+                const int32* a = p[k & 3];
+                const int32* b = p[(k + 1) & 3];
+                int32 x = a[0], y = a[1], z = a[2];
+                if (k > 3)
+                {
+                    if ((a[2] < DOOR_NEAR) == (b[2] < DOOR_NEAR))
+                        continue;
+                    const int32 t = ((DOOR_NEAR - z) << 8) / (b[2] - z);
+                    x += ((b[0] - x) * t) >> 8;
+                    y += ((b[1] - y) * t) >> 8;
+                    z = DOOR_NEAR;
+                }
+                if (z < DOOR_NEAR)
+                    continue;
+                x = FRAME_WIDTH / 2 + (x << 8) / z;
+                y = FRAME_HEIGHT / 2 + (y << 8) / z;
+                x0 = X_MIN(x0, x - 1);
+                y0 = X_MIN(y0, y - 1);
+                x1 = X_MAX(x1, x + 1);
+                y1 = X_MAX(y1, y + 1);
+            }
+            int32_t* f = ctx->fills[ctx->voids];
+            f[0] = X_MAX(x0, int32(s.window[0]));
+            f[1] = X_MAX(y0, int32(s.window[1]));
+            f[2] = X_MIN(x1, int32(s.window[2]));
+            f[3] = X_MIN(y1, int32(s.window[3]));
+            if (f[0] <= f[2] && f[1] <= f[3]) {
+                ctx->voids++;
+            }
+        }
+    }
+}
+
+DOOR_CODE static void doorsInit()
+{
+    int32 count = 0;
+    for (uint32 k = 0; k < sizeof(gDoorWays) / sizeof(gDoorWays[0]); k++)
+    {
+        const DoorWay &w = gDoorWays[k];
+        if (w.level != gLevelID || count == MAX_DOOR_CUTS)
+            continue;
+        for (int32 i = 0; i < level.roomsCount; i++)
+        {
+            if (rooms[i].info != level.roomsInfo + w.room)
+                continue;
+            DoorCut &c = gDoorCuts[count++];
+            c.portal = (uint8*)(gPortals + gRoomLevel[i].first + (w.portal & 63));
+            c.facing = c.portal[2];
+            c.y = ((int16*)c.portal)[5];
+            c.item = w.item;
+            c.second = w.item + (w.portal >> 6);
+            c.anim = level.models[items[w.item].type].animIndex;
+            c.shut = 0;
+            c.room = i;
+        }
+    }
+    gDoorCutCount = count;
+    memset(gDoorRooms, 0, sizeof(gDoorRooms));
+    render::roomsFillMore(count && !gSceneSwept ? doorsFill : nullptr);
+}
+
+static inline bool doorShut(const DoorCut &c)
+{
+    const ItemObj &a = items[c.item];
+    const ItemObj &b = items[c.second];
+    return a.animIndex == c.anim && b.animIndex == c.anim && a.goalState == a.state && b.goalState == b.state &&
+           (a.flags & ITEM_FLAG_STATUS) != ITEM_FLAG_STATUS_INVISIBLE && (b.flags & ITEM_FLAG_STATUS) != ITEM_FLAG_STATUS_INVISIBLE;
+}
+
+static void doorRooms()
+{
+    memset(gDoorRooms, 0, sizeof(gDoorRooms));
+    for (const DoorCut* c = gDoorCuts, *end = c + gDoorCutCount; c < end; c++)
+    {
+        if (c->shut == DOOR_SHUT) {
+            gDoorRooms[c->room >> 5] |= 1u << (c->room & 31);
+        }
+    }
+}
+
+// Two rooms swapped with their portals (renderRoomsFlipped).
+static void doorsSwap(int32 a, int32 b)
+{
+    for (DoorCut* c = gDoorCuts, *end = c + gDoorCutCount; c < end; c++) {
+        c->room = c->room == a ? b : c->room == b ? a : c->room;
+    }
+}
+
+// The slave's, after an update: a door left out of the walk so far starts to open.
+DOOR_CODE static bool doorsOpen()
+{
+    for (const DoorCut* c = gDoorCuts, *end = c + gDoorCutCount; c < end; c++)
+    {
+        if (c->shut == DOOR_SHUT && !doorShut(*c))
+            return true;
+    }
+    return false;
+}
+
+bool renderDoorsDue()
+{
+    return gDoorsMoved && doorsOpen();
+}
+
+// At levelCommit.
+DOOR_CODE void renderDoors()
+{
+    static uint32 look;
+    const int32 step = gDoorsMoved ? 1 : DOOR_LOOKS;
+    look = (look + 1) & (DOOR_LOOKS - 1);
+    gDoorsMoved = 0;
+    bool changed = false;
+    for (int32 i = step == 1 ? 0 : look; i < gDoorCutCount; i += step)
+    {
+        DoorCut &c = gDoorCuts[i];
+        if (!doorShut(c))
+        {
+            if (c.shut == DOOR_SHUT)
+            {
+                c.portal[2] = c.facing;
+                ((int16*)c.portal)[5] = c.y;
+                changed = true;
+            }
+            c.shut = 0;
+        }
+        else if (step != 1 && c.shut < DOOR_SHUT && ++c.shut == DOOR_SHUT)
+        {
+            c.portal[2] = 1 * 4;                    // facing down the y axis (rooms.cpp roomsPortalsPrepare),
+            ((int16*)c.portal)[5] = 0x7FFF;         // from below everything
+            changed = true;
+        }
+    }
+    if (changed) {
+        doorRooms();
+    }
+}
+
 // A room's vertices and faces where the level's file holds them (low work RAM), for the copies kept in
 // high work RAM while a view wants them (renderer/roomstream.h).
 static void roomSource(uint32_t i, render::StreamSource &s)
@@ -1680,7 +1881,9 @@ void renderRoomsFlipped()
             swapBytes(&gRoomLights[i], &gRoomLights[alt], sizeof(render::RoomLights));
             swapBytes(&gGeometry[i], &gGeometry[alt], sizeof(render::RoomGeometry));
             swapBytes(render::gRoomReach[i], render::gRoomReach[alt], 3);
+            doorsSwap(i, alt);
         }
+        doorRooms();
         viewRooms();
         render::streamChanged();
     }
@@ -2192,6 +2395,7 @@ LEVEL_START void renderLevelInit()
     gGeometry = (render::RoomGeometry*)highAlloc(level.roomsCount * sizeof(render::RoomGeometry));
     gRoomLights = (render::RoomLights*)highAlloc(level.roomsCount * sizeof(render::RoomLights));
     roomTables();
+    doorsInit();
 
     for (int32 i = 0; i < 32; i++)
     {

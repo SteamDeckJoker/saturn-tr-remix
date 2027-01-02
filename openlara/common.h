@@ -3245,6 +3245,8 @@ void renderShadowCall(const ItemObj* item, int32 floor, int32 size);
 void renderShadows();       // the shadows drawn as gShadowsOriginal has them, from the next frame
 void renderStatic(const RoomMesh* mesh, int32 rx, int32 ry, int32 rz, int32 room, int32 index);
 void renderRoomsFlipped();  // after flipMap, at levelCommit
+void renderDoors();         // at levelCommit: rooms behind shut doors
+extern int32 gDoorsMoved;   // level.h
 void renderTexturesShifted();   // after animTexturesShift
 void renderSprite(int32 vx, int32 vy, int32 vz, int32 vg, int32 index, bool room);
 void renderRoomSprite(int32 vx, int32 vy, int32 vz, int32 vg, int32 index, bool room);     // ... left out under the floor on VDP2

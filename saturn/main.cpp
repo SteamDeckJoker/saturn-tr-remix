@@ -385,8 +385,9 @@ static void nextFrame()
     gameUpdateItems(delta);
     sndFrame();
     traceEnd(TRACE_SLAVE, TR_SLAVE_UPDATE);
-    // a flip's rooms aren't the renderer's yet (levelCommit): the master walks them
-    if (gameInPlay() && !gFlipsDue)
+    // a flip's rooms aren't the renderer's yet, nor those behind a door that starts to open (levelCommit): the
+    // master walks them
+    if (gameInPlay() && !gFlipsDue && !renderDoorsDue())
     {
         traceBegin(TRACE_SLAVE, TR_SLAVE_WALK);
         renderWalkAheadSeen(players[0]->extraL->camera.view.room);
