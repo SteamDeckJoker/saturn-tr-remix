@@ -452,6 +452,8 @@ def bake_side(mesh, atlas, view, across, along, lo, hi):
             faces.append((P[:3] if len(P) == 3 else P, None, rgb(flags), False))
         elif len(idx) == 4:
             faces.append((P, atlas.object(flags >> 4, 0, ftype in TRANSP_TYPES, False), None, ftype in FLIP_TYPES))
+        elif ftype == trsat.MESH_T_TEX_WHOLE:       # its picture's lower edge drawn together in its last corner
+            faces.append((P, atlas.object(flags & 0x1FFF, 0, False, False), None, False))
         else:
             code = flags >> 12
             v0, v1, v2 = idx
@@ -479,6 +481,8 @@ def bake_side(mesh, atlas, view, across, along, lo, hi):
                 if img is None:
                     best = (depth, col)
                     continue
+                if len(P) == 3:
+                    u = (u - v) / max(1 - v, 1e-6)
                 tw, th, px = atlas.images[img]
                 tu = 1 - u if flip else u
                 k = (min(th - 1, int(v * th)) * tw + min(tw - 1, int(tu * tw))) * 4

@@ -37,7 +37,8 @@ FINEST = .3     # texels to a unit, before the pictures are made to fit
 WIDTHS, HEIGHTS = (8, 16, 24, 32, 48, 64), (2, 4, 6, 8, 12, 16, 24, 32, 48, 64)
 TABLES = 8          # colour tables a creature, at most; its like take theirs together (LIKE)
 LIKE = {"vole": "rat", "lioness": "lion"}
-ALIKE = 1.6         # of 31: pictures less than this apart on the whole are one
+ALIKE = 1.2         # of 31: pictures less than this apart on the whole are one, more where there are too many
+MARK = 16           # compared at this size, each way
 SAMPLES = 3         # a texel's, each way
 STREAKS = 10, .12   # a picture is streaks: it changes so many times more one way than the other, where it hardly does
 SAME_COLOUR = 6     # of 31, in any channel
@@ -202,26 +203,21 @@ def fitted(groups, budget):
     return [(w, h) for _, _, w, h in best]
 
 
-def joined(pictures):
-    """Alike pictures one: for each its group and whether it is mirrored there; the groups' pictures."""
+def joined(pictures, apart):
+    """Pictures less than apart (of 31) from a larger face's, as they are or mirrored, give way to it, whatever their
+    size: for each its group and whether it is mirrored there; each group's first. The largest faces' come first."""
+    marks = np.array([smaller(p, MARK, MARK) for p in pictures])
     groups, where = [], []
-    for picture, weight in pictures:
-        best = None
-        for g, (total, n) in enumerate(groups):
-            if total.shape != picture.shape:
+    for k, mark in enumerate(marks):
+        if groups:
+            off = (((marks[groups][:, None] - np.stack([mark, mark[:, ::-1]])[None]) ** 2).mean(axis=(2, 3, 4)))
+            g, flip = np.unravel_index(off.argmin(), off.shape)
+            if off[g, flip] < apart ** 2:
+                where.append((int(g), bool(flip)))
                 continue
-            for flip in (False, True):
-                d = np.sqrt((((picture[:, ::-1] if flip else picture) - total / n) ** 2).mean())
-                if best is None or d < best[0]:
-                    best = d, g, flip
-        if best and best[0] < ALIKE:
-            _, g, flip = best
-            groups[g] = groups[g][0] + (picture[:, ::-1] if flip else picture) * weight, groups[g][1] + weight
-            where.append((g, flip))
-        else:
-            where.append((len(groups), False))
-            groups.append((picture * weight, weight))
-    return where, [total / n for total, n in groups]
+        where.append((len(groups), False))
+        groups.append(k)
+    return where, groups
 
 
 def tables(pictures):
@@ -245,9 +241,13 @@ def tables(pictures):
     return made, of
 
 
+FLIPPED = (trsat.MESH_R_FLIP_TEX, trsat.MESH_R_FLIP_TRANSP)
+
+
 def old_bytes(lvl, faces):
-    """What the textures of the faces take in VDP1's memory now, as far as no other face of the level has them."""
-    taken = {}
+    """What the textures of the faces take in VDP1's memory now, and how many textures
+    they are for the renderer."""
+    taken, entries = {}, set()
     for kind, idx, flags in faces:
         if kind in FLAT:
             continue
@@ -256,8 +256,9 @@ def old_bytes(lvl, faces):
         t = lvl.object_textures[flags & 0x1FFF if whole else flags & 0xFFF if three else flags >> 4]
         tile = t["sub"][diet.TRIANGLE_VARIANT[flags >> 12] - 1] if three else t["tile"]
         turned_too = kind in (trsat.MESH_R_TEX, trsat.MESH_R_TRANSP) and t["h"] >= 2 * t["w"] and t["h"] % 8 == 0    # a transposed copy
+        entries.add((tile, turned_too, kind in FLIPPED, kind in CLEAR))
         taken[tile] = max(taken.get(tile, 0), t["w"] * t["h"] // 2 * (1 + bool(turned_too)) + 32)
-    return sum(taken.values())
+    return sum(taken.values()), len(entries)
 
 
 def written(mesh):
@@ -310,31 +311,31 @@ def skinned(lvl, path, lit, extra=0):
                     of[name] += 1
     if not jobs:
         return
-    budget = extra + old_bytes(lvl, [meshes[i].faces[k] for _, faces in jobs.values() for i, k, *_ in faces])
+    budget, entries = old_bytes(lvl, [meshes[i].faces[k] for _, faces in jobs.values() for i, k, *_ in faces])
+    budget += extra
     sets = []
     for of, faces in jobs.values():
         faces.sort(key=lambda f: -f[5])
-        where, pictures = joined([(look(f[6], f[4], f[3], *size(f[3], FINEST)) if f[7] is None else np.full((2, 8, 3), f[7]), f[5])
-                                  for f in faces])
-        areas = np.zeros(len(pictures))
-        for f, (g, _) in zip(faces, where):
-            areas[g] += f[5]
-        sets.append((" and ".join(f"{name} ({n} faces)" for name, n in of.items()), faces, where, pictures, areas))
-    room, took = budget - 32 * sum(min(TABLES, len(s[3])) for s in sets), None
-    share = room
-    for _ in range(4):      # small pictures that have come alike are one, which leaves room for finer ones
-        sizes = iter(fitted([(p, a) for s in sets for p, a in zip(s[3], s[4])], share))
-        made = []
-        for name, faces, where, pictures, areas in sets:
-            again, last = joined([(smaller(p, *next(sizes)), a) for p, a in zip(pictures, areas)])
-            made.append((name, [(f, again[g][0], flip ^ again[g][1]) for f, (g, flip) in zip(faces, where)], last))
-        took = sum(p.shape[0] * p.shape[1] // 2 for _, _, pictures in made for p in pictures)
-        if took > room:
-            share *= room / took * .99
-            continue
-        kept = made, took
-        share *= 1 + .9 * (room / took - 1)
-    made, took = kept
+        sets.append((" and ".join(f"{name} ({n} faces)" for name, n in of.items()), faces,
+                     [look(f[6], f[4], f[3], *size(f[3], FINEST)) if f[7] is None else np.full((2, 8, 3), f[7]) for f in faces]))
+    low, high, split = ALIKE, 16., None
+    for _ in range(7):      # as few as the old ones were: each costs the level's high work RAM
+        apart = low if split is None else (low + high) / 2
+        tried = [joined(pictures, apart) for _, _, pictures in sets]
+        if sum(len(set(where)) for where, _ in tried) <= entries:
+            split, high = tried, apart
+            if apart == ALIKE:
+                break
+        else:
+            split, low = split or tried, apart
+    room = budget - 32 * sum(min(TABLES, len(groups)) for _, groups in split)
+    areas = [[sum(f[5] for f, (g, _) in zip(faces, where) if g == n) for n in range(len(groups))]
+             for (_, faces, _), (where, groups) in zip(sets, split)]
+    sizes = iter(fitted([(pictures[k], a) for (_, _, pictures), (_, groups), many in zip(sets, split, areas)
+                         for k, a in zip(groups, many)], room))
+    made = [(name, [(f, *w) for f, w in zip(faces, where)], [smaller(pictures[k], *next(sizes)) for k in groups])
+            for (name, faces, pictures), (where, groups) in zip(sets, split)]
+    took = sum(p.shape[0] * p.shape[1] // 2 for _, _, pictures in made for p in pictures)
     data, textures = bytearray(lvl.object_tex_data), list(lvl.object_textures)
     for name, faces, pictures in made:
         colours, of = tables(pictures)
@@ -370,7 +371,7 @@ def skinned(lvl, path, lit, extra=0):
     lvl.mesh_data, lvl.mesh_offsets = bytes(blob), [put.get(at, at) for at in lvl.mesh_offsets]
     print(f"{lvl.name}: creatures in the N64 version's textures: " + ", ".join(
         f"{name} {len(pictures)} pictures" for name, _, pictures in made)
-        + f"; {took} bytes of {room}")
+        + f"; {took} bytes of {room}, {sum(len({f[1:] for f in faces}) for _, faces, _ in made)} textures where {entries} were")
 
 
 if __name__ == "__main__":
