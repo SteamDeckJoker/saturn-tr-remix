@@ -1465,7 +1465,7 @@ struct Inventory
                 return;     // "No save games!"
 
             if (opt.value == LVL_LOAD) {
-                nextLevel(LVL_LOAD);
+                gameStartLevel(LVL_LOAD);    // not nextLevel: after The Hive, LVL_LOAD is the number of a level's end
             } else {
                 gProgress = fileProgress;   // the saved game's, the level from its start
                 progressGraphics();
