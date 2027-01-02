@@ -23,6 +23,12 @@ import trpsx  # noqa: E402
 import trsat  # noqa: E402
 
 
+# The pictures of paw prints in the snow: next to invisible at the Saturn's size, so deepened()
+PAW_PRINTS = {75, 76, 77, 78, 79, 85}
+SNOW = 64           # the plain snow under them
+PAW_LIGHT = float(os.environ.get("PAW_LIGHT", "11"))     # the light of 31 their darkest texels get (the PlayStation's: about that)
+
+
 class Phd:
     """A PC level's rooms and object textures, all that is read of it."""
 
@@ -93,6 +99,16 @@ def reduced(path, size=64):
     return gamma(a.reshape(size, n, size, n, 3).mean(axis=(1, 3))) * 31
 
 
+def deepened(a, snow, darkest=PAW_LIGHT):
+    """A picture of paw prints with them darker: where it is darker than the plain snow it was drawn on, so that its
+    darkest hundredth has the light given. The snow itself stays."""
+    light, ground = texart.lum(a), texart.lum(snow)
+    depth = np.maximum(ground - light - 0.8, 0)      # 0.8: the two snows' own differences
+    wanted = depth * (ground.mean() - darkest) / max(np.percentile(depth, 99), 1e-3)
+    dark = np.where(depth > 0, np.minimum(light, np.maximum(ground - wanted, darkest)), light)
+    return a * (dark / np.maximum(light, 1e-3))[..., None]
+
+
 def main():
     folder, name, data_dir, psx_dir, out = sys.argv[1:6]
     lvl, psx = trsat.load(data_dir, name), trpsx.load(psx_dir, name)
@@ -109,6 +125,8 @@ def main():
             continue
         if number not in tiles:
             tiles[number] = reduced(os.path.join(folder, "TEX", f"{number}.DDS"))
+            if number in PAW_PRINTS:
+                tiles[number] = deepened(tiles[number], reduced(os.path.join(folder, "TEX", f"{SNOW}.DDS")))
         art[i] = tiles[number][y0 & 63:(y0 & 63) + y1 - y0, x0 & 63:(x0 & 63) + x1 - x0]
         was = psx.object_textures[ps1[i].most_common(1)[0][0]]
         px0, py0, px1, py1 = ps1art.rect(was)
