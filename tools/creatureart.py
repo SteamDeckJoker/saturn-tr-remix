@@ -15,6 +15,7 @@ The file holds game data: it stays out of the repository.
 """
 import functools
 import itertools
+import collections
 import math
 import os
 import pickle
@@ -41,9 +42,14 @@ TABLES = 8          # colour tables a creature, at most; its like take theirs to
 LIKE = {"vole": "rat", "lioness": "lion"}
 ALIKE = 1.2         # of 31: pictures less than this apart on the whole are one, more where there are too many
 MARK = 16           # compared at this size, each way
+EYE = 20, .01       # of 31: an eye's red at least, its share of the picture at least
+EYES_WORTH = 6      # times as much as their faces' size says
 SAMPLES = 3         # a texel's, each way
 STREAKS = 10, .12   # a picture is streaks: it changes so many times more one way than the other, where it hardly does
 SAME_COLOUR = 6     # of 31, in any channel
+PATTERNED = {"croceye": 4}  # its old pictures' pattern (scales) goes on the new ones: in full from those at least so many of
+                            # its faces share, within SOFTLY from the others (the head's, with the old eyes on them)
+SOFTLY = .72, 1.35
 TINTED = {"puma": .8}    # its head, plain grey there too, in its new coat's mean colour, this dark
 
 
@@ -82,7 +88,7 @@ class Skin:
     def __init__(self, file, name):
         self.at, self.joint, self.page, self.uv, self.flat, pages = (
             file[f"{name}_{k}"] for k in ("at", "joint", "page", "uv", "flat", "pages"))
-        self.tint = None
+        self.name, self.tint = name, None
         if name in TINTED:
             self.tint = np.concatenate([p[..., :3][p[..., 3] > 0] for p in pages]).mean(axis=0) * TINTED[name]
         self.pages = [texart.filled(p[..., :3].astype(float), p[..., 3] > 0) for p in pages]
@@ -137,6 +143,42 @@ def look(skin, found, corners, w, h):
         near = np.exp(-.5 * ((m[:, None] - m[None]) / (len(m) / 6)) ** 2)
         rgb = np.moveaxis(np.tensordot(near / near.sum(axis=1, keepdims=True), rgb, axes=(1, k)), 0, k)
     return rgb
+
+
+def old_texture(lvl, kind, flags):
+    """A face's object texture's number, its tile and where on it, 0 .. 1, each of the face's corners lies."""
+    if kind == trsat.MESH_T_TEX_WHOLE or kind not in trsat.MESH_TRIANGLES:
+        number = flags & 0x1FFF if kind == trsat.MESH_T_TEX_WHOLE else flags >> 4
+        left = float(kind in FLIPPED)
+        return number, lvl.object_textures[number]["tile"], [(left, 0.), (1 - left, 0.), (1 - left, 1.), (left, 1.)]
+    way = diet.TRIANGLE_ARRANGEMENT[flags >> 12]
+    at = [(0., 1.), (0., 0.), (1., 1.)] if way & 1 else [(0., 0.), (1., 0.), (0., 1.)]
+    if way & 2:
+        at[1], at[2] = at[2], at[1]
+    return flags & 0xFFF, lvl.object_textures[flags & 0xFFF]["sub"][diet.TRIANGLE_VARIANT[flags >> 12] - 1], at
+
+
+def patterned(lvl, face, idx, picture, softly):
+    """A picture with the light and dark of the face's old one, idx its corners round the picture."""
+    kind, was, flags = face
+    number, tile, at = old_texture(lvl, kind, flags)
+    t = lvl.object_textures[number]
+    pix, lut = tile * 8, (t["clut"] + tile & 0xFFFF) * 8
+    texels = texart.texels_of(bytes(lvl.object_tex_data[pix:pix + t["w"] * t["h"] // 2]), t["w"], t["h"])
+    light = texart.to_rgb(struct.unpack_from(">16H", lvl.object_tex_data, lut))[texels].mean(axis=2)
+    shown = texels != 15 if kind in trsat.MESH_TRIANGLES and kind != trsat.MESH_T_TEX_WHOLE else np.ones(texels.shape, bool)
+    light = np.where(shown, light / max(light[shown].mean(), 1), 1)
+    if softly:
+        light = np.clip(light, *SOFTLY)
+    where = dict(zip(was, at))
+    c = np.array([where[v] for v in idx] + [where[idx[-1]]] * (len(idx) == 3))
+    h, w = picture.shape[:2]
+    s, t = np.meshgrid((np.arange(w * SAMPLES) + .5) / (w * SAMPLES), (np.arange(h * SAMPLES) + .5) / (h * SAMPLES))
+    s, t = s[..., None], t[..., None]
+    uv = (c[0] * (1 - s) + c[1] * s) * (1 - t) + (c[3] * (1 - s) + c[2] * s) * t
+    x, y = (np.clip((uv[..., k] * n).astype(int), 0, n - 1) for k, n in ((0, light.shape[1]), (1, light.shape[0])))
+    drawn = light[y, x].reshape(h, SAMPLES, w, SAMPLES).mean(axis=(1, 3))
+    return np.clip(picture * drawn[..., None], 0, 31)
 
 
 def plain(skin, found, own):
@@ -205,10 +247,25 @@ def fitted(groups, budget):
     return [(w, h) for _, _, w, h in best]
 
 
-def joined(pictures, apart):
-    """Pictures less than apart (of 31) from a larger face's, as they are or mirrored, give way to it, whatever their
+def eyed(picture):
+    """Whether it has a yellow eye on it: that is kept, however few the pictures are."""
+    r, g, b = np.moveaxis(picture, 2, 0)
+    return (EYE[0] < r) & (g > .7 * r) & (b < .4 * r)
+
+
+def mark(picture, skin):
+    """What joined compares of it: small, and where a pattern goes on its hue too, and far from all without an eye."""
+    small = smaller(picture, MARK, MARK)
+    if skin.name in PATTERNED:      # differences under a pattern show more
+        small = small * 1.8
+    hue = np.stack([small[..., 0] - small[..., 1], small[..., 1] - small[..., 2]], axis=2) * (skin.name in PATTERNED)
+    return np.concatenate([small, hue, np.full((MARK, MARK, 1), 100. * (skin.name in PATTERNED and eyed(picture).mean() > EYE[1]))], axis=2)
+
+
+def joined(marks, apart):
+    """Pictures (MARK each way) less than apart (of 31) from a larger face's, as they are or mirrored, give way to it, whatever their
     size: for each its group and whether it is mirrored there; each group's first. The largest faces' come first."""
-    marks = np.array([smaller(p, MARK, MARK) for p in pictures])
+    marks = np.array(marks)
     groups, where = [], []
     for k, mark in enumerate(marks):
         if groups:
@@ -386,7 +443,15 @@ def skinned(lvl, path, lit, extra=0):
         faces.sort(key=lambda f: -f[5])
         sets.append((" and ".join(f"{name} ({n} faces)" for name, n in of.items()), faces,
                      [look(f[6], f[4], f[3], *size(f[3], FINEST)) if f[7] is None else np.full((2, 8, 3), f[7]) for f in faces]))
+    shares = collections.Counter(old_texture(lvl, kind, flags)[0] for _, faces in jobs.values() for i, k, *_ in faces
+                                 for kind, _, flags in [meshes[i].faces[k]] if kind not in FLAT)
+    marks = [[mark(p, f[6]) for p, f in zip(pictures, faces)] for _, faces, pictures in sets]     # which share one: by what is under the pattern
     for _, faces, pictures in sets:
+        for n, (i, k, idx, *_, skin, colour) in enumerate(faces):
+            face = meshes[i].faces[k]
+            if skin.name in PATTERNED and colour is None and face[0] not in FLAT:
+                pictures[n] = patterned(lvl, face, idx, pictures[n],
+                                        shares[old_texture(lvl, face[0], face[2])[0]] < PATTERNED[skin.name])
         for skin in {id(f[6]) for f in faces}:
             on = [k for k, f in enumerate(faces) if id(f[6]) == skin]
             up = gain(lvl, [meshes[faces[k][0]].faces[faces[k][1]][::2] for k in on],
@@ -397,7 +462,7 @@ def skinned(lvl, path, lit, extra=0):
     low, high, split = ALIKE, 16., None
     for _ in range(7):      # as few as the old ones were: each costs the level's high work RAM
         apart = low if split is None else (low + high) / 2
-        tried = [joined(pictures, apart) for _, _, pictures in sets]
+        tried = [joined(seen, apart) for seen in marks]
         if sum(len(set(where)) for where, _ in tried) <= entries:
             split, high = tried, apart
             if apart == ALIKE:
@@ -405,8 +470,8 @@ def skinned(lvl, path, lit, extra=0):
         else:
             split, low = split or tried, apart
     free = budget - 32 * sum(min(TABLES, len(groups)) for _, groups in split)
-    areas = [[sum(f[5] for f, (g, _) in zip(faces, where) if g == n) for n in range(len(groups))]
-             for (_, faces, _), (where, groups) in zip(sets, split)]
+    areas = [[sum(f[5] for f, (g, _) in zip(faces, where) if g == n) * (EYES_WORTH if seen[k][0, 0, -1] else 1)
+              for n, k in enumerate(groups)] for (_, faces, _), seen, (where, groups) in zip(sets, marks, split)]
     sizes = iter(fitted([(pictures[k], a) for (_, _, pictures), (_, groups), many in zip(sets, split, areas)
                          for k, a in zip(groups, many)], free))
     made = [(name, [(f, *w) for f, w in zip(faces, where)], [smaller(pictures[k], *next(sizes)) for k in groups])
