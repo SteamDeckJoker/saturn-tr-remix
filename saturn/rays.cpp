@@ -39,7 +39,7 @@ struct RayBox { int16_t x, y, width, height; };     // x in half pixels, y in 1 
 
 bool gRaysAdded;
 static uint32_t *gBlock, *gStrip;                   // high work RAM, the level's
-static uint32_t gTables[2][STRIP_ROWS * 3] __attribute__((aligned(128), section(".lowcode.data"))) = {};    // high work RAM is short
+static uint32_t (*gTables)[STRIP_ROWS * 3];         // the SCU's (which reads no low work RAM), there too, each from 128 bytes on
 static int32_t gCount, gX0, gY0, gX1, gY1, gBucket; // the quads so far
 static int32_t gBlockCmds;                          // the made list's, 0 for none
 static RayBox gMade, gDrawing, gPage;
@@ -54,8 +54,9 @@ RAY_CODE void raysLevel(bool can)
     gIsDrawing = gPageReady = false;
     if (!can)
         return;
-    gBlock = (uint32_t*)osHighAlloc(RAY_CMDS * 32 + STRIP_ROWS * RAY_WIDTH * 2);
+    gBlock = (uint32_t*)osHighAlloc(RAY_CMDS * 32 + STRIP_ROWS * RAY_WIDTH * 2 + 2 * sizeof(gTables[0]) + 127);
     gStrip = gBlock + RAY_CMDS * 8;
+    gTables = (uint32_t(*)[STRIP_ROWS * 3])((uintptr_t(gStrip) + STRIP_ROWS * RAY_WIDTH * 2 + 127) & ~127u);
     gRaysAdded = gBlock != nullptr;
 }
 
