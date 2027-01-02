@@ -1908,11 +1908,12 @@ def object_parts(lvl, psx):
 def remaster_objects(lvl, psx, groups, there, clear):
     """The object textures of the file REMASTER_OBJECTS names in place of the PlayStation's: each
     {its object texture: h x w x 4, 0 .. 31 and whether it is solid}, laid on a tile the way the PlayStation's picture
-    lies there, in 16 colours of its own (colour 0 kept see-through, a trimmed triangle's colour 15 its end code)."""
+    lies there, in 16 colours of its own (colour 0 kept see-through, a trimmed triangle's colour 15 its end code).
+    Pictures that were the same stay the same, so that drop_unread still keeps one of them."""
     path = os.environ.get("REMASTER_OBJECTS")
     if not path:
         return
-    out, drawn = bytearray(lvl.object_tex_data), set()
+    out, drawn, made = bytearray(lvl.object_tex_data), set(), {}
     with np.load(path) as file:
         art = {int(name): file[name].astype(np.float64) for name in file.files}
     parts = object_parts(lvl, psx)
@@ -1932,7 +1933,12 @@ def remaster_objects(lvl, psx, groups, there, clear):
         for pix, w, h, lut, variant in group:
             if not w or not h or pix + w * h // 2 > len(out) or lut + 32 > len(out):
                 continue
-            texels = texart.texels_of(bytes(out[pix:pix + w * h // 2]), w, h)
+            same = bytes(out[pix:pix + w * h // 2]), bytes(out[lut:lut + 32]), w, h, number in clear, bool(variant)
+            if same in made:
+                out[pix:pix + w * h // 2], out[lut:lut + 32] = made[same]
+                drawn.add(which)
+                continue
+            texels = texart.texels_of(same[0], w, h)
             colors = list(struct.unpack_from(">16H", out, lut))
             rgb, see = texart.to_rgb(colors)[texels], number in clear
             kept = (texels == 15) if variant else np.zeros(texels.shape, bool)
@@ -1954,6 +1960,7 @@ def remaster_objects(lvl, psx, groups, there, clear):
             index[kept] = 15
             out[pix:pix + w * h // 2] = texart.pack_texels(index)
             struct.pack_into(">16H", out, lut, *table)
+            made[same] = bytes(out[pix:pix + w * h // 2]), bytes(out[lut:lut + 32])
             drawn.add(which)
     lvl.object_tex_data = bytes(out)
     print(f"{lvl.name}: {len(drawn)} object textures the remaster's")

@@ -1,5 +1,6 @@
 {
  "about": "Sanctuary of the Scion. Andreas' rule: an object of several textures is all old or all new.",
+ "match": true,
  "match_objects": true,
  "whole_sides": true,
  "old_pictures": {
@@ -49,6 +50,130 @@
   ],
   "a plain colour": [
    508
+  ]
+ },
+ "items": {
+  "42": "TEETH_TRAP_8C",
+  "48": "MOVABLE_BLOCK_8A_8B_8C",
+  "55": "SWITCH_TYPE1_8A_8B_8C",
+  "56": "SWITCH_TYPE2_8A_8C",
+  "57": "DOOR_15",
+  "59": "DOOR_23",
+  "60": "DOOR_20",
+  "61": "DOOR_33",
+  "62": "DOOR_33R",
+  "118": "PUZZLE_HOLE1_8C",
+  "119": "PUZZLE_HOLE2_8C",
+  "122": "PUZZLE_DONE1_8C",
+  "123": "PUZZLE_DONE2_8C",
+  "137": "KEY_HOLE1_8A_8B_8C"
+ },
+ "statics": {
+  "0": 90,
+  "1": 90,
+  "2": 90,
+  "13": 90,
+  "35": 90,
+  "38": 90,
+  "39": 90,
+  "41": 90,
+  "42": 90,
+  "43": 90
+ },
+ "bridges": {},
+ "walls": [
+  158,
+  159,
+  160,
+  439,
+  440,
+  441,
+  442,
+  444,
+  445,
+  446,
+  447,
+  448,
+  449,
+  450,
+  451,
+  452,
+  453,
+  455,
+  457,
+  459,
+  460,
+  464,
+  466,
+  467,
+  468,
+  471,
+  472,
+  473,
+  474,
+  479,
+  480,
+  481,
+  482,
+  483,
+  486,
+  488,
+  489,
+  490,
+  492,
+  493,
+  494,
+  495,
+  496,
+  497,
+  499,
+  500,
+  501,
+  502,
+  505,
+  506,
+  507,
+  513,
+  514,
+  515,
+  516,
+  517,
+  518,
+  519,
+  520,
+  521,
+  522
+ ],
+ "old_objects": {
+  "false doors, old in the walls too": [
+   "DOOR_15"
+  ],
+  "rows of hieroglyphs, pale": [
+   "DOOR_23"
+  ],
+  "the pieces laid in them are lost": [
+   "PUZZLE_HOLE1_8C",
+   "PUZZLE_HOLE2_8C",
+   "PUZZLE_DONE1_8C",
+   "PUZZLE_DONE2_8C",
+   "KEY_HOLE1_8A_8B_8C"
+  ],
+  "too small, or its model meets the faces only in part": [
+   "TEETH_TRAP_8C",
+   "DOOR_20"
+  ],
+  "palms: the crown has no counterpart": [
+   "static 0",
+   "static 1",
+   "static 2"
+  ],
+  "furniture, statues and screens: shaped otherwise there": [
+   "static 13",
+   "static 35",
+   "static 38"
+  ],
+  "the push block: its signs are sharper here": [
+   "MOVABLE_BLOCK_8A_8B_8C"
   ]
  }
 }

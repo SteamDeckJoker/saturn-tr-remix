@@ -1,0 +1,16 @@
+{
+ "about": "Cistern. Andreas' rule: an object of several textures is all old or all new.",
+ "other_pictures": [158, 159, 160, 161],
+ "old_pictures": {
+  "see-through windows, fences and grates: the bars wash out": [398, 399, 400]
+ },
+ "match": true,
+ "whole": true,
+ "items": {"35": "FALLING_BLOCK_7A", "37": "SPIKES", "48": "MOVABLE_BLOCK_7A_7B", "49": "MOVABLE_BLOCK2_7A", "55":
+  "SWITCH_TYPE1_4_7A_7B", "56": "SWITCH_TYPE2_7A_7B", "57": "DOOR_14", "58": "DOOR_7", "59": "DOOR_28", "65":
+  "TRAPDOOR_2_7A", "137": "KEY_HOLE1_7A_7B", "138": "KEY_HOLE2_7A_7B", "139": "KEY_HOLE3_7A_7B"},
+ "statics": {"30": 150, "36": 150, "38": 150},
+ "walls": [366, 367, 368, 369, 370, 371, 372, 373, 374, 375, 376, 377, 378, 379, 380, 381, 382, 383, 384, 385, 386, 387,
+  388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410,
+  411, 412, 413]
+}

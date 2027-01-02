@@ -9,6 +9,7 @@ the faces on the same corners (ps1art.faces_there); all lie the same way round. 
 linear light, and one change of brightness a channel, the same for the whole level so that seams stay closed, brings
 the pictures to the PlayStation's. The file holds game data: it stays out of the repository.
 """
+import collections
 import json
 import os
 import struct
@@ -37,7 +38,10 @@ def choices(name):
     shows the same and is drawn for it}; "over", {picture: n}, see-through where the remaster has light or lava behind
     it: there the PlayStation's picture n shows, or its own for 0; "swell", {picture: [n, how far]}, an animated
     texture's frames, picture n bulging by so many of its 64 texels; "holes", the pictures whose holes are taken from
-    the remaster too. The rest is tools/remaster_objects.py's. A thing of several textures is all old or all new."""
+    the remaster too; "other_pictures", those the remaster uses for something else now (water, a waterfall, a window's view are
+    made anew there), which stay old and don't count for the brightness; "match", true or a list of pictures: each of
+    these gets a change of colour of its own, to the mean of the PlayStation's picture, so that it stands beside an old one
+    as the old pictures did (matched()). The rest is tools/remaster_objects.py's. A thing of several textures is all old or all new."""
     path = os.path.join(LEVELS, name + ".json")
     if not os.path.exists(path):
         return {}
@@ -118,6 +122,19 @@ def gamma(a):
     return np.where(a <= .0031308, a * 12.92, 1.055 * np.maximum(a, 1e-9) ** (1 / 2.4) - .055)
 
 
+MATCH = (.7, 1.45)      # as far as a picture's own change of colour goes, each channel
+
+
+def matched(means):
+    """{picture: its channels' change} from {picture: [(weight, mean colour, the PlayStation's)]}: one for all its parts."""
+    out = {}
+    for number, parts in means.items():
+        weight = sum(n for n, _, _ in parts)
+        ours, theirs = (sum(part[0] * part[k] for part in parts) / weight for k in (1, 2))
+        out[number] = np.clip(theirs / np.maximum(ours, .5), *MATCH)
+    return out
+
+
 def reduced(path, size=64, part=None, to=None):
     """A picture at size x size, or its part (x0, y0, x1, y1 of that size) drawn to (wide, high) texels."""
     from PIL import Image
@@ -185,6 +202,7 @@ def main():
     stay = {n for group in chosen.get("old_pictures", {}).values() for n in group}
     instead, over, swell = ({int(k): v for k, v in chosen.get(key, {}).items()} for key in ("instead", "over", "swell"))
     holes, mixed = set(chosen.get("holes", [])), {}
+    other, means, number_of = set(chosen.get("other_pictures", [])), collections.defaultdict(list), {}
     ps1 = ps1art.faces_there(lvl, psx)
 
     def of(number):
@@ -202,7 +220,10 @@ def main():
         which = which.most_common(1)[0][0]
         number, t = numbers[which], lvl.room_textures[i]
         x0, y0, x1, y1 = ps1art.rect(pc.object_textures[which])
-        source = instead.get(number, number)
+        if number in other:
+            old.append(i)
+            continue
+        source, number_of[i] = instead.get(number, number), number
         path, size = of(source), (t["w"] * 2, t["h"] * 2)
         if number is None or not os.path.exists(path) or i not in ps1:     # (the remaster's water has no picture)
             print(f"{name}: room texture {i} keeps its own")
@@ -227,11 +248,17 @@ def main():
         faces = sum(ps1[i].values())
         ours.append((faces, art[i].reshape(-1, 3).mean(axis=0)))
         theirs.append((faces, was.reshape(-1, 3).mean(axis=0)))
+        means[number].append((faces * size[0] * size[1], ours[-1][1], theirs[-1][1]))
         if number in stay:      # (it counts for the gain all the same)
             old.append(i)
     mean = [sum(n * m for n, m in side) / sum(n for n, _ in side) for side in (ours, theirs)]
     gain = mean[1] / mean[0]
-    art = {i: np.clip(a * gain, 0, 31) for i, a in art.items()}
+    match, own = chosen.get("match", []), matched(means)
+
+    def gain_of(number):
+        return own[number] if number in own and (match is True or number in match) else gain
+
+    art = {i: np.clip(a * gain_of(number_of[i]), 0, 31) for i, a in art.items()}
     if prints:
         snow = snow_fitted(np.clip(reduced(os.path.join(folder, "TEX", f"{snow_number}.DDS")) * gain, 0, 31))
     for i, (number, y, x, was) in prints.items():
@@ -249,7 +276,7 @@ def main():
             from scipy import ndimage
             parts, n = ndimage.label(solid[..., 0] >= .5, np.ones((3, 3)))     # (threads too thin to draw leave specks)
             kept = (ndimage.sum(parts > 0, parts, range(n + 1)) >= 12)[parts] & (parts > 0)
-            art[i] = np.concatenate([np.clip(gamma(a[..., :3] / np.maximum(solid, 1e-3)) * 31 * gain, 0, 31), kept[..., None]], axis=2)
+            art[i] = np.concatenate([np.clip(gamma(a[..., :3] / np.maximum(solid, 1e-3)) * 31 * gain_of(number), 0, 31), kept[..., None]], axis=2)
             continue
         if over[number]:
             behind = whole[over[number]][part[1]:part[3], part[0]:part[2]]
@@ -257,7 +284,7 @@ def main():
             behind, solid = was, solid ** 3         # a light's own glass hides little of it
             a = np.concatenate([a[..., :3] / np.maximum(a[..., 3:], 1e-3) * solid, solid], axis=2)
         behind = behind[np.arange(size[1]) * behind.shape[0] // size[1]][:, np.arange(size[0]) * behind.shape[1] // size[0]]
-        new = linear(np.clip(gamma(a[..., :3]) * gain, 0, 1))
+        new = linear(np.clip(gamma(a[..., :3]) * gain_of(number), 0, 1))
         art[i] = np.clip(gamma(new + linear(behind / 31) * (1 - solid)) * 31, 0, 31)
     for i in old:
         art.pop(i, None)
