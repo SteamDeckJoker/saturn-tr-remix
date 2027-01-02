@@ -393,11 +393,13 @@ bool levelStartTake(LevelID id)
 
 // The Graphics item's choices in Progress.ps1Colours. A save from before Appearance and Targeting has their
 // bits clear, which are their first choices; bit 1 was Anti-Crunch, now in Remix and Remix+ both.
-enum { SAVED_PS1 = 1, SAVED_HUE = 4, SAVED_LARA1 = 8, SAVED_MANUAL = 16 };
+// Remaster and Remaster+ are Remix and Remix+ with a bit of their own, which a game from before them passes over.
+enum { SAVED_PS1 = 1, SAVED_HUE = 4, SAVED_LARA1 = 8, SAVED_MANUAL = 16, SAVED_REMASTER = 32 };
 
 uint8 progressPs1Colours()
 {
-    return (gPs1ColoursWanted ? SAVED_PS1 : 0) | (gPs1ColoursWanted == 2 ? SAVED_HUE : 0)
+    return (gPs1ColoursWanted ? SAVED_PS1 : 0) | (gPs1ColoursWanted && !(gPs1ColoursWanted & 1) ? SAVED_HUE : 0)
+         | (gPs1ColoursWanted > 2 ? SAVED_REMASTER : 0)
          | (gLara2Wanted ? 0 : SAVED_LARA1) | (gAutoTarget ? 0 : SAVED_MANUAL);
 }
 
@@ -407,7 +409,7 @@ void progressGraphics()
 {
     const uint8 saved = gProgress.ps1Colours;
     if (!(gGraphicsChanged & GRAPHICS_VISUAL))
-        gPs1ColoursWanted = !(saved & SAVED_PS1) ? 0 : (saved & SAVED_HUE) ? 2 : 1;
+        gPs1ColoursWanted = !(saved & SAVED_PS1) ? 0 : ((saved & SAVED_HUE) ? 2 : 1) + ((saved & SAVED_REMASTER) ? 2 : 0);
     if (!(gGraphicsChanged & GRAPHICS_APPEARANCE))
         gLara2Wanted = !(saved & SAVED_LARA1);
     if (!(gGraphicsChanged & GRAPHICS_TARGETING))
@@ -418,6 +420,8 @@ void progressGraphics()
         gResolutionTall = gProgress.shadows >> 1 & 1;
     if (!(gGraphicsChanged & GRAPHICS_ASPECT))
         gWidescreen = gProgress.shadows >> 2 & 1;
+    if (!(gGraphicsChanged & GRAPHICS_REVERB))
+        gReverb = !(gProgress.shadows >> 3 & 1);
     renderShadows();
 }
 

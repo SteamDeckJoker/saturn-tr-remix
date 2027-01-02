@@ -1575,7 +1575,7 @@ struct Inventory
             optionsCount--;
             optionsHeight -= 18;
         }
-        if (X_MIN(osPs1Colours(), gPs1ColoursWanted) != gPs1Colours || gLara2Wanted != gLara2)
+        if (visualWanted() != gPs1Colours || gLara2Wanted != gLara2)
         {
             OPTION_TEXT(STR_OPT_DETAIL_NEXT_LOAD);
         }
@@ -1587,8 +1587,9 @@ struct Inventory
     // Shadows are retail's solid black or every other pixel of it, at once.
     // Resolution is the original's 224 lines or 240, the same view over them,
     // from the next frame (saturn/main.cpp). Aspect Ratio is a 4:3 screen's
-    // view or a 16:9 one's (camera.h viewScaled), from the next too. Targeting (common.h gAutoTarget)
-    // is at once too. Visual Enhancements (gPs1Colours), as far as the disc
+    // view or a 16:9 one's (camera.h viewScaled), from the next too. Reverberation
+    // (saturn/sound.cpp) and Targeting (common.h gAutoTarget)
+    // are at once too. Visual Enhancements (gPs1Colours), as far as the disc
     // has them, and Appearance (gLara2) are the next level loaded's, and a
     // line under them says so until then.
     void onDetail(int32 frames)
@@ -1627,6 +1628,9 @@ struct Inventory
             } else if (opt.str == STR_OPT_ASPECT) {
                 opt.value = gWidescreen ^= 1;
                 gGraphicsChanged |= GRAPHICS_ASPECT;
+            } else if (opt.str == STR_REVERBERATION) {
+                opt.value = gReverb ^= 1;
+                gGraphicsChanged |= GRAPHICS_REVERB;
 #ifdef DEBUG_ROWS
             } else if (opt.str == STR_OPT_INVINCIBLE) {
                 opt.value = gInvincible ^= 1;
@@ -2015,10 +2019,12 @@ struct Inventory
                 optionsHeight += 18;
                 OPTION(OPT_VALUE, STR_OPT_ASPECT, gWidescreen);
                 optionsHeight += 18;
+                OPTION(OPT_VALUE, STR_REVERBERATION, gReverb);
+                optionsHeight += 18;
                 OPTION(OPT_VALUE, STR_OPT_DETAIL_TARGETING, gAutoTarget);
                 if (osPs1Colours()) {
                     optionsHeight += 18;
-                    OPTION(OPT_VALUE, STR_OPT_DETAIL_VISUAL, X_MIN(osPs1Colours(), gPs1ColoursWanted));
+                    OPTION(OPT_VALUE, STR_OPT_DETAIL_VISUAL, visualWanted());
                 }
                 optionsHeight += 18;
                 OPTION(OPT_VALUE, STR_OPT_DETAIL_APPEARANCE, gLara2Wanted);
@@ -2072,12 +2078,13 @@ struct Inventory
     // A Graphics row's choice in words
     static const char* detailValue(const Option &opt)
     {
-        static const char* const VISUAL[] = { "Original", "Remix", "Remix+" };
+        static const char* const VISUAL[] = { "Original", "Remix", "Remix+", "Remaster", "Remaster+" };
         switch (opt.str)
         {
             case STR_OPT_DETAIL_SHADOWS:    return opt.value ? "Original" : "Mesh";
             case STR_OPT_RESOLUTION:        return opt.value ? "240p" : "Original 224p";
             case STR_OPT_ASPECT:            return opt.value ? "16:9" : "4:3";
+            case STR_REVERBERATION:         return STR[opt.value ? STR_ON : STR_OFF];
             case STR_OPT_DETAIL_VISUAL:     return VISUAL[opt.value];
             case STR_OPT_DETAIL_APPEARANCE: return opt.value ? "Tomb Raider II" : "Tomb Raider";
             case STR_OPT_DETAIL_TARGETING:  return opt.value ? "Auto Change" : "Manual Change";

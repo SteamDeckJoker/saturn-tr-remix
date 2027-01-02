@@ -111,15 +111,19 @@ levels' textures and meshes in the Saturn's colours are byte for byte the same e
 
 ## The Graphics options
 
-Four rows of the options ring's Graphics item (the sunglasses) change the game, left and right, each free of
+Five rows of the options ring's Graphics item (the sunglasses) change the game, left and right, each free of
 the others and saved with the game:
 
 - **Targeting**: with *Auto Change* (the first choice) the next enemy is targeted when hers dies with the fire
-  button still held, as in Tomb Raider 2; with *Manual Change* the button must be let go first, as in the original.
-  It takes effect at once.
+  button still held, as in Tomb Raider 2, and with two enemies ahead of her each pistol, magnum or Uzi aims at one of
+  its own, as in OpenLara's PC version (the shotgun at one); with *Manual Change* she aims at one, and the button must
+  be let go first, as in the original. It takes effect at once.
 - **Aspect Ratio**: *4:3* (the first choice), or *16:9* for a widescreen TV or emulator set to stretch the picture to
   its full width: as much is seen up and down as at 4:3 and a third more across, and the world keeps its proportions.
   The texts, menus, pictures and videos are stretched with it. It takes effect at once.
+- **Reverberation**: *On* (the first choice): Lara's, the creatures' and the level's sounds echo by the size of the
+  room the camera is in, as in OpenLara's PC version, worked out by the sound chip's own DSP (`tools/reverb.py`). The
+  music doesn't. *Off*: as in the original. It takes effect at once.
 - **Visual Enhancements**, only with the PlayStation disc:
   - *Original*: the Saturn's textures, colours and light.
   - *Remix* (the first choice): the PlayStation's pictures for the rooms, its light and its colours for everything
@@ -128,6 +132,10 @@ the others and saved with the game:
   - *Remix+*: the same with light that multiplies the colours as the PlayStation's does, where the Saturn's shading
     adds to them (`tools/huerows.py`, Multiply Light). It takes 15 KB more of work RAM. `make disc HUE_ROWS=0`
     leaves it out.
+  - *Remaster* and *Remaster+*: *Remix* and *Remix+* with textures of *Tomb Raider I-III Remastered*, only for those who
+    have converted them from their own copy (`tools/remaster.py`) into `external_resources/remaster/`, as
+    `LEVEL1.rooms.npz` and `LEVEL1.objects.npz`. A level without them is Remix's or Remix+'s, and with none at all the
+    menu is without the two.
 - **Appearance**: Lara as in *Tomb Raider*, the Saturn's own model, or as in *Tomb Raider II* (the first choice), with
   the braid and shape [below](#laras-braid).
 

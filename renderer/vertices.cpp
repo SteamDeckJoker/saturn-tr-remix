@@ -477,7 +477,7 @@ void* verticesRoomsRoom(uint32_t &bytes)
     return gRoomRotated;
 }
 
-LEVEL_START const char* verticesInit(const VerticesLevel &level)
+LEVEL_START_LOW const char* verticesInit(const VerticesLevel &level)
 {
     gStore = (const uint8_t*)level.store;
     gMeshCount = level.store->recordCount;
@@ -1470,7 +1470,7 @@ uint32_t verticesDraws(uint32_t from, uint32_t to, const Vertex** made, uint32_t
 
 // Whether the master, its draws up to made projected, has as much left before the draws that go with draw i (its
 // parents, a body's pieces) as those take: else it would only wait for them at its end.
-static __attribute__((noinline)) bool helpPays(int32_t i, uint32_t made, const HelpFaces &own)
+static __attribute__((noinline, optimize("Os"))) bool helpPays(int32_t i, uint32_t made, const HelpFaces &own)
 {
     enum { MESH_WEIGHT = 16 };      // what a mesh takes beside its faces, in faces
     int32_t weight = 0;
@@ -1496,7 +1496,7 @@ static __attribute__((noinline)) bool helpPays(int32_t i, uint32_t made, const H
     return weight <= 0;
 }
 
-void verticesHelp(uint32_t count, uint32_t &wait, const HelpFaces &own)
+__attribute__((optimize("Os"))) void verticesHelp(uint32_t count, uint32_t &wait, const HelpFaces &own)
 {
     bool written = false;   // the first job it takes is the last of them: that one there, they all are (gJobsWritten)
     MeshProject mp = gPiecesProject;

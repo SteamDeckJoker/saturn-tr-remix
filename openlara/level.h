@@ -39,6 +39,7 @@ EWRAM_DATA int32 gBrightness;
 // textures' shifts, and the flips' rooms as the renderer has them.
 int32 gTexShiftsDue;
 int32 gFlipsDue;
+int32 gDoorsMoved;      // a door's state or animation changed in the update (object.h)
 
 #if (USE_FMT & (LVL_FMT_PHD | LVL_FMT_PSX))
     uint8 gLevelData[2 * 1024 * 1024];
@@ -335,6 +336,9 @@ void levelCommit()
         renderRoomsFlipped();
 #endif
     }
+#ifdef __SATURN__
+    renderDoors();
+#endif
 }
 
 void cameraBounce(int32 bounce)

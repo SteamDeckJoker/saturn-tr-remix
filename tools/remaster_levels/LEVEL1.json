@@ -1,0 +1,24 @@
+{
+ "about": "Caves. Andreas' rule: an object of several textures is all old or all new.",
+ "paw_prints": [75, 76, 77, 78, 79, 85],
+ "snow": 64,
+ "old_pictures": {
+  "friezes and door frames of chevrons: the ornament turns to mush": [114, 115, 118, 119, 121]
+ },
+ "items": {"57": "DOOR_1", "58": "DOOR_1R", "59": "DOOR_26", "60": "DOOR_2", "55": "SWITCH_TYPE1", "40": "DART_EMITTER"},
+ "statics": {"10": 260, "39": 90, "43": 260},
+ "bridges": {"68": 60},
+ "walls": [64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93,
+  94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120,
+  121, 122, 123, 124, 125, 830, 861, 864, 865, 866],
+ "vines": [1071, 1072, 1073, 1074],
+ "leaves": 91,
+ "old_objects": {
+  "the carved door loses its carving": ["DOOR_1", "DOOR_1R", "DOOR_2"],
+  "the gate's poles get restless": ["static 10"],
+  "the frame, with the friezes round it": ["static 39"],
+  "flat blue, no longer thin": ["static 43"],
+  "the logs and ropes are lost": ["bridge 68"],
+  "far too small": ["DART_EMITTER"]
+ }
+}

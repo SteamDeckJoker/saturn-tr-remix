@@ -55,6 +55,10 @@ void renderStop();
 
 // After flipMap, at levelCommit: the rooms swapped with their alternates.
 void renderRoomsFlipped();
+// At levelCommit: the walk kept out of the rooms behind doors standing shut. And after an update, before it
+// commits: whether one of those starts to open, so that the walk has to wait for it.
+void renderDoors();
+bool renderDoorsDue();
 #if defined(HW_LOG) || defined(TICK_REPLAY)
 void renderStreamStats(uint32 out[6]);  // renderer/roomstream.h's StreamStats, in its order
 #endif

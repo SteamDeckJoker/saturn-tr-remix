@@ -76,6 +76,8 @@ static const char* const LEVEL_DIRS[][2] = {
     { "DATA/",      "DATATR2/" },   // Original
     { "PS1DATA/",   "PS1TR2/"  },   // Remix
     { "HUEDATA/",   "HUETR2/"  },   // Remix+
+    { "REMDATA/",   "REMTR2/"  },   // Remaster
+    { "RMHDATA/",   "RMHTR2/"  },   // Remaster+
 };
 static const char* gLevelDir;   // the set the level loaded came from
 
@@ -84,9 +86,12 @@ int32 osPs1Colours()
     static int8 best = -1;
     if (best < 0)
     {
-        CdFile dirs[] = { { LEVEL_DIRS[1][0], 0, 0 }, { LEVEL_DIRS[2][0], 0, 0 } };
-        cdFindFiles("", dirs, 2, true);     // one look at the root
-        best = !dirs[0].lba ? 0 : !dirs[1].lba ? 1 : 2;
+        enum { COUNT = sizeof(LEVEL_DIRS) / sizeof(LEVEL_DIRS[0]) - 1 };
+        CdFile dirs[COUNT];
+        for (int32 i = 0; i < COUNT; i++)
+            dirs[i] = { LEVEL_DIRS[i + 1][0], 0, 0 };
+        cdFindFiles("", dirs, COUNT, true);     // one look at the root
+        for (best = 0; best < COUNT && dirs[best].lba; best++) {}
     }
     return best;
 }
@@ -180,7 +185,7 @@ bool osSaveGame()
     // already (gSaveData)
     uint32 used = sizeof(SaveFile) + gSaveGame.dataSize;
     gProgress.ps1Colours = progressPs1Colours();
-    gProgress.shadows = uint8(gShadowsOriginal | gResolutionTall << 1 | gWidescreen << 2 | gFinished << SAVED_FINISHED);
+    gProgress.shadows = uint8(gShadowsOriginal | gResolutionTall << 1 | gWidescreen << 2 | !gReverb << 3 | gFinished << SAVED_FINISHED);
     memcpy((void*)SAVE_AREA_ADDR, &gSaveFile, sizeof(SaveFile));
     return saveAreaWrite(used);
 }
@@ -362,8 +367,8 @@ static const char* loadingPicture(LevelID id)
 
 // A level's files, in the order they load: all looked up before the first is read, so that the loading bar knows
 // how much there is to come, and in one pass over their directory. Size 0: the disc has none.
-enum { FILE_TEX, FILE_MSH, FILE_PKD, FILE_SUB, FILE_PLC, FILE_PLN, FILE_SFX, FILE_ITX, FILE_COUNT };
-static const char* const FILE_EXTS[FILE_COUNT] = { ".TEX", ".MSH", ".PKD", ".SUB", ".PLC", ".PLN", ".SFX", ".ITX" };
+enum { FILE_TEX, FILE_MSH, FILE_PKD, FILE_SUB, FILE_PLC, FILE_PLN, FILE_SFX, FILE_ITX, FILE_MSP, FILE_PKP, FILE_COUNT };
+static const char* const FILE_EXTS[FILE_COUNT] = { ".TEX", ".MSH", ".PKD", ".SUB", ".PLC", ".PLN", ".SFX", ".ITX", ".MSP", ".PKP" };
 static CdFile gFiles[FILE_COUNT];
 static uint32 gBytesLoaded, gBytesTotal;    // of all of them, by the files before the one being read
 
@@ -414,6 +419,35 @@ static uint32 loadOrHalt(int32 file, void* dst, uint32 maxSize)
     if (size <= 0)
     {
         while (1); // TODO error screen
+    }
+    return size;
+}
+
+// A file that may be another set's, with what differs in this one in the file patch (tools/levelpatch.py), read past its
+// end for a moment.
+static uint32 loadPatched(int32 file, int32 patch, void* dst, uint32 maxSize)
+{
+    const uint32 size = loadOrHalt(file, dst, maxSize);
+    if (!gFiles[patch].size)
+        return size;
+
+    const uint32 end = (size + 15) & ~15;
+    const uint16* p = (const uint16*)((uint8*)dst + end);
+    loadOrHalt(patch, (void*)p, maxSize > end ? maxSize - end : 0);
+    if (*(const uint32*)p != size)
+    {
+        crashLog("PATCH", size);
+        while (1);  // TODO error screen
+    }
+    p += 2;
+    uint16* to = (uint16*)dst;
+    while (p[0] | p[1])
+    {
+        to += p[0];
+        uint32 n = p[1];
+        p += 2;
+        while (n--)
+            *to++ = *p++;
     }
     return size;
 }
@@ -506,7 +540,7 @@ const void* osLoadLevel(LevelID id)
     screenShow(loadingPicture(id), id == LVL_TR1_TITLE ? 352 : 320);
     screenBarStart();
     // the disc looked up here whatever is wanted, never from a menu: a lookup under CD music restarts it
-    gPs1Colours = X_MIN(osPs1Colours(), gPs1ColoursWanted);
+    gPs1Colours = visualWanted();
     gLara2 = gLara2Wanted;
     gLevelDir = LEVEL_DIRS[gPs1Colours][gLara2];
 
@@ -524,12 +558,12 @@ const void* osLoadLevel(LevelID id)
     // high work RAM: the meshes as the renderer reads them, first
     highReset();
     gMeshStore = gHighFree;
-    const uint32 storeSize = loadOrHalt(FILE_MSH, gHighFree, highLeft());
+    const uint32 storeSize = loadPatched(FILE_MSH, FILE_MSP, gHighFree, highLeft());
     osHighAlloc(storeSize);
 
     // low work RAM: the level, then the full-res room texture set, which the
     // CPU reads only to upload, as the original lays them out
-    uint32 levelSize = (loadOrHalt(FILE_PKD, LEVEL_ADDR, LEVEL_MAX) + 15) & ~15;
+    uint32 levelSize = (loadPatched(FILE_PKD, FILE_PKP, LEVEL_ADDR, LEVEL_MAX) + 15) & ~15;
     uint8* subData = LEVEL_ADDR + levelSize;
     uint32 subSize = loadOrHalt(FILE_SUB, subData, LEVEL_MAX - levelSize);
     // its last word: the bytes of the room shades' tables at its end, that word among them (4: no tables)
@@ -581,7 +615,7 @@ const void* osLoadLevel(LevelID id)
     // sound effects straight to sound RAM, and inventory item textures (some
     // cutscenes have neither)
     sndStop();
-    fileLoad(FILE_SFX, (void*)(SOUND_RAM + SOUND_SAMPLES_ADDR), SOUND_RAM_SIZE - SOUND_SAMPLES_ADDR);
+    fileLoad(FILE_SFX, (void*)(SOUND_RAM + SOUND_SAMPLES_ADDR), SOUND_REVERB_ADDR - SOUND_SAMPLES_ADDR);
     detailItemInit(items, X_MAX(0, fileLoad(FILE_ITX, items, itemSize)));
 
     // the meshes only the inventory's ring draws, the store's last, beside them: their high work RAM is the

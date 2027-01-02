@@ -146,6 +146,10 @@ FaceRoom* roomsJobsAhead(uint32_t &count);  // the last walk's, not yet taken
 // them still draws. And the last walk's list while there is such a call.
 typedef void (*RoomsHide)(const int32_t camera[3], const int32_t view[12], uint32_t cameraRoom, uint8_t* hidden);
 void roomsHideWith(RoomsHide hide);
+
+// More fills for each walk's (RoomsContext.fills), asked once its rooms are settled; none: null.
+typedef void (*RoomsFillMore)(RoomsContext* ctx);
+void roomsFillMore(RoomsFillMore more);
 int32_t roomsListCopy(uint16_t* out, int32_t max);
 
 // The fills past the draw distance the frame's walk found (renderVoid's: x0

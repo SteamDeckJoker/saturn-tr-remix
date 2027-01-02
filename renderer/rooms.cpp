@@ -38,6 +38,7 @@ static RoomsContext gCtx;
 static uint8_t gHidden[MAX_LEVEL_ROOMS];
 static uint8_t gSeenNear[MAX_LEVEL_ROOMS];
 static RoomsHide gHide;
+static RoomsFillMore gFillMore;
 static uint16_t gListCopy[ROOMS_LISTED];
 static int32_t gListCopied;
 
@@ -98,7 +99,7 @@ static uint8_t gReach[MAX_LEVEL_ROOMS];
 static uint8_t gFaded[MAX_LEVEL_ROOMS];
 static uint8_t gShown[MAX_LEVEL_ROOMS];
 
-LEVEL_START void roomsInit(const RoomsLevel &level)
+LEVEL_START_LOW void roomsInit(const RoomsLevel &level)
 {
     gCtx.level = level.level;
     gCtx.portals = level.portals;
@@ -834,6 +835,9 @@ void roomsSeen(bool take)
     underOnly(gUnderOnly[set]);
 #endif
     streamStep(&gCtx);
+    if (gFillMore) {
+        gFillMore(&gCtx);
+    }
     jobsMake(&gCtx);
     if (gHide)
     {
@@ -1204,6 +1208,11 @@ extern "C" void roomsMakeWay(RoomsContext* ctx, int32_t over)
 void roomsHideWith(RoomsHide hide)
 {
     gHide = hide;
+}
+
+void roomsFillMore(RoomsFillMore more)
+{
+    gFillMore = more;
 }
 
 int32_t roomsListCopy(uint16_t* out, int32_t max)

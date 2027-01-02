@@ -1790,7 +1790,7 @@ struct ExtraInfoEnemy
 };
 
 #define ENEMIES_EXTRA_BYTES (((MAX_ENEMIES * sizeof(ExtraInfoEnemy)) + 15) & ~15u)
-#define LOW_CODE_BYTES      0x800               // saturn.ld LWCODE
+#define LOW_CODE_BYTES      0x1000              // saturn.ld LWCODE
 #ifdef FMV_PS1
 #define VIDEO_CODE_BYTES    0x2E00              // the video player's code while none plays (saturn/fmv.cpp)
 #else
@@ -2837,7 +2837,7 @@ struct Progress
     uint8 position;
     uint8 bonus;        // the game finished: the bonus game (retail's 0x06092491, saved with the rest)
     uint8 ps1Colours;   // Visual Enhancements, Appearance and Targeting as the game was saved (game.h SAVED_PS1, ...)
-    uint8 shadows;      // gShadowsOriginal (bit 0), gResolutionTall (bit 1) and gWidescreen (bit 2) as the game was saved
+    uint8 shadows;      // gShadowsOriginal (bit 0), gResolutionTall (bit 1), gWidescreen (bit 2) and no gReverb (bit 3) as the game was saved
 };
 
 // The file in backup RAM: the level played's header (cleared at each
@@ -2888,7 +2888,8 @@ extern int32 gGamma;            // the options' Gamma, -127..127, the screen's c
 extern int32 gControlMethod;    // the Controls page's, 0..2 (retail's 0x060637f0), not saved
 // The Graphics item's Visual Enhancements, as far as the disc has them (osPs1Colours): Original (0), the
 // Saturn's colours and light; Remix (1), the PlayStation's, with the crunch lab's room textures (Anti-Crunch,
-// tools/texart.py); Remix+ (2), that with the light multiplied too (Multiply Light, tools/huerows.py). The
+// tools/texart.py); Remix+ (2), that with the light multiplied too (Multiply Light, tools/huerows.py); Remaster (3)
+// and Remaster+ (4), Remix and Remix+ with Tomb Raider I-III Remastered's textures (tools/remaster.py). The
 // choice, saved with the game, and what the level loaded has, which is the choice as it was when it loaded.
 extern uint8 gPs1ColoursWanted;
 extern uint8 gPs1Colours;
@@ -2900,10 +2901,11 @@ extern uint8 gAutoTarget;           // its Targeting, at once: the next enemy ta
 extern uint8 gShadowsOriginal;      // the Graphics item's Shadows: retail's solid black, not every other pixel of it
 extern uint8 gResolutionTall;       // the Graphics item's Resolution: 240 lines, not the original's 224
 extern uint8 gWidescreen;           // its Aspect Ratio: a view for a 16:9 screen that stretches the picture (camera.h)
+extern uint8 gReverb;               // its Reverberation: the sounds echo by the size of the camera's room (saturn/sound.cpp)
 // the Graphics items changed since power-on (GRAPHICS_VISUAL, ...): a load keeps the player's choice for those
 // and takes the saved game's for the rest
 extern uint8 gGraphicsChanged;
-enum { GRAPHICS_VISUAL = 1, GRAPHICS_SHADOWS = 2, GRAPHICS_RESOLUTION = 4, GRAPHICS_APPEARANCE = 8, GRAPHICS_TARGETING = 16, GRAPHICS_ASPECT = 32 };
+enum { GRAPHICS_VISUAL = 1, GRAPHICS_SHADOWS = 2, GRAPHICS_RESOLUTION = 4, GRAPHICS_APPEARANCE = 8, GRAPHICS_TARGETING = 16, GRAPHICS_ASPECT = 32, GRAPHICS_REVERB = 64 };
 extern SaveFile gSaveFile;
 
 extern int32 gCurTrack;
@@ -3245,6 +3247,8 @@ void renderShadowCall(const ItemObj* item, int32 floor, int32 size);
 void renderShadows();       // the shadows drawn as gShadowsOriginal has them, from the next frame
 void renderStatic(const RoomMesh* mesh, int32 rx, int32 ry, int32 rz, int32 room, int32 index);
 void renderRoomsFlipped();  // after flipMap, at levelCommit
+void renderDoors();         // at levelCommit: rooms behind shut doors
+extern int32 gDoorsMoved;   // level.h
 void renderTexturesShifted();   // after animTexturesShift
 void renderSprite(int32 vx, int32 vy, int32 vz, int32 vg, int32 index, bool room);
 void renderRoomSprite(int32 vx, int32 vy, int32 vz, int32 vg, int32 index, bool room);     // ... left out under the floor on VDP2
@@ -3377,6 +3381,12 @@ void osDrawDebug(); // the platform's debug menu and lines, and the fps counter,
 #endif
 void osSetGamma(int32 gamma);   // the screen's colour offsets on gGamma
 int32 osPs1Colours();           // the most gPs1Colours can be with this disc's levels
+inline int32 visualWanted()     // gPs1ColoursWanted as this disc has it: without the remaster's levels, Remix's in the same light
+{
+    const int32 most = osPs1Colours();
+    const int32 wanted = gPs1ColoursWanted > 2 && gPs1ColoursWanted > most ? gPs1ColoursWanted - 2 : gPs1ColoursWanted;
+    return X_MIN(most, wanted);
+}
 void osDimTitle(bool dim);      // the title's picture dimmed under the Controls page
 void osFadeOut();               // the frame shown to black, returning when it is
 bool osCheckSave();
