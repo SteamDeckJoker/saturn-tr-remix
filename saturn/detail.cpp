@@ -119,6 +119,12 @@ void detailItemInit(const uint8_t* data, uint32_t size)
     gItemDataSize = size;
 }
 
+const uint8_t* detailItemData(uint32_t &size)
+{
+    size = gItemDataSize;
+    return gItemData;
+}
+
 void detailSuspend()
 {
     if (gItemSlots)
