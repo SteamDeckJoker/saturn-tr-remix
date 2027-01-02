@@ -2,6 +2,7 @@
 #include "frame.h"
 #include "draws.h"
 #include "platform.h"
+#include "rays.h"
 #include "bodies.h"
 #include "pose.h"
 #include "rooms.h"
@@ -1550,8 +1551,15 @@ void framePlan(int32_t bias, bool posed, bool started)
     verticesPlan(bias + masterPose - X_MAX(slavePose - idle, 0), masterPose, started);
 }
 
+uint32_t frameBucket(int32_t bucket)
+{
+    bucket += OT_LEAD;
+    return gHeads[0][bucket] ? gHeads[0][bucket] : gHeads[1][bucket];
+}
+
 uint32_t frameUpload()
 {
+    raysUpload(gListEnd + 1);
 #ifdef STEPWISE
     gStepUploaded[0] = gStepHead[0];
     gStepUploaded[1] = gStepHead[1];

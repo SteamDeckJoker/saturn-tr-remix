@@ -615,6 +615,11 @@ void planeLoaded(uint32_t cellBytes, uint32_t nameBytes)
     }
 }
 
+uint16_t planeCalc()
+{
+    return gLevel && gInfo.lineSteps ? CCCTL_ADD_R0 : 0;
+}
+
 void planeReady()
 {
     if (!gLevel)

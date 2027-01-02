@@ -1787,7 +1787,7 @@ struct ExtraInfoEnemy
 };
 
 #define ENEMIES_EXTRA_BYTES (((MAX_ENEMIES * sizeof(ExtraInfoEnemy)) + 15) & ~15u)
-#define LOW_CODE_BYTES      0x2F00              // saturn.ld LWCODE
+#define LOW_CODE_BYTES      0x3500              // saturn.ld LWCODE
 #ifdef FMV_PS1
 #define VIDEO_CODE_BYTES    0x2E00              // the video player's code while none plays (saturn/fmv.cpp)
 #else
@@ -3245,7 +3245,7 @@ void renderMesh(int32 mesh, int32 ambient, int32 range, bool onTop = false);   /
 void renderMeshSwap(int32 a, int32 b);          // two level meshes trade places for drawing
 void renderBolt(int32 x1, int32 y1, int32 z1, int32 x2, int32 y2, int32 z2, int32 width);  // view space
 void renderShadowCall(const ItemObj* item, int32 floor, int32 size);
-void renderShaftQuad(uint32 how, int32 a, int32 b, int32 c, int32 d, int32 depth);  // saturn/shafts.cpp's
+int32 renderShaftQuad(uint32 how, int32 a, int32 b, int32 c, int32 d, int32 depth);  // saturn/shafts.cpp's
 void shaftSeen(int32 room);
 void shaftFlush();
 void renderShadows();       // the shadows drawn as gShadowsOriginal has them, from the next frame

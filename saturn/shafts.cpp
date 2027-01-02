@@ -4,6 +4,7 @@
 #include "common.h"
 #include "render.h"
 #include "hw.h"
+#include "rays.h"
 
 #ifndef SHAFT_MODE
 #define SHAFT_MODE 2
@@ -93,6 +94,8 @@ SHAFT_CODE static vec3i shaftCorner(const ShaftInfo &s, int32 i, int32 y)
 // replaces half the pixels, so one darker than what is behind it would darken it: bright (0 to 8) lifts both ends.
 static inline uint16 shaftColor(int32 light, int32 bright)
 {
+    if (gRaysAdded)     // over black: 16 is none
+        return 0x8000 | (16 + (9 * light >> 6)) << 10 | (16 + (8 * light >> 6)) << 5 | (16 + (7 * light >> 6));
     const int32 r = X_MIN(5 + bright * 2 + (12 * light >> 6), 28), g = X_MIN(6 + bright * 2 + (14 * light >> 6), 29),
                 b = X_MIN(7 + bright * 2 + (16 * light >> 6), 30);
     return 0x8000 | (b + 1) << 10 | (g + 1) << 5 | (r + 1);
@@ -149,7 +152,11 @@ SHAFT_CODE static void shaftSide(const ShaftInfo &s, int32 i, int32 near)
                     // VDP1 draws lines from side A-D to side B-C: along the ray, so few and long ones
                     table[0] = table[3] = shaftColor(light * p * p >> shift, bright);
                     table[1] = table[2] = shaftColor(light * q * q >> shift, bright);
-                    renderShaftQuad(SHAFT_HOW | at, left, l, r, right, (depth + z0 + z1) >> 2);
+                    const int32 bucket = renderShaftQuad(SHAFT_HOW | at, left, l, r, right, (depth + z0 + z1) >> 2);
+                    if (gRaysAdded && bucket >= 0) {
+                        raysQuad(X_MIN(X_MIN(x[0], x[1]), X_MIN(x[2], x[3])), X_MIN(X_MIN(y[0], y[1]), X_MIN(y[2], y[3])),
+                                 X_MAX(X_MAX(x[0], x[1]), X_MAX(x[2], x[3])), X_MAX(X_MAX(y[0], y[1]), X_MAX(y[2], y[3])), bucket);
+                    }
                 }
             }
             left = l;

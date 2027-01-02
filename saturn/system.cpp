@@ -8,6 +8,7 @@
 #include "trace.h"
 #include "slave.h"
 #include "screen.h"
+#include "rays.h"
 
 #define BACK_COLOR_ADDR 0x7FFFE  // last word of VDP2 VRAM
 
@@ -185,6 +186,7 @@ static inline bool changeTell()
     if (!gChangeUntold)
         return false;
     gChangeUntold = false;
+    raysShow();
     if (gOnChange) {
         gOnChange(gPlotsStarted);
     }
@@ -390,6 +392,7 @@ void fogOffsetsChanged()
 
 extern "C" void spriteEndHandler()
 {
+    raysDrawn();
     gStats.vdp1EndLine = vdp2Line();
     uint32_t t = timerTicks();
     gStats.vdp1Ticks = (t - gPlotStart) & 0xFFFF;

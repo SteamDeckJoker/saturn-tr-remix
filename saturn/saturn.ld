@@ -6,7 +6,7 @@ ENTRY(start)
 MEMORY
 {
     HWRAM (rwx) : ORIGIN = 0x06004000, LENGTH = 0x000FC000
-    LWCODE (rwx) : ORIGIN = 0x002FD000, LENGTH = 0x2F00     /* common.h LOW_CODE_BYTES, under the trace's header */
+    LWCODE (rwx) : ORIGIN = 0x002FCA00, LENGTH = 0x3500     /* common.h LOW_CODE_BYTES, under the trace's header */
 }
 
 SECTIONS

@@ -20,6 +20,7 @@
 #include "dsp.h"
 #include "plane.h"
 #include "screen.h"
+#include "rays.h"
 #include "crash.h"
 #include "hw.h"
 #include "input.h"
@@ -789,7 +790,7 @@ void renderBolt(int32 x1, int32 y1, int32 z1, int32 x2, int32 y2, int32 z2, int3
 }
 
 // A light shaft's quad (shafts.cpp): its gouraud table and how it is drawn in how, its corners on the frame
-void renderShaftQuad(uint32 how, int32 a, int32 b, int32 c, int32 d, int32 depth)
+int32 renderShaftQuad(uint32 how, int32 a, int32 b, int32 c, int32 d, int32 depth)
 {
     if (render::CallRecord* r = call(render::CALL_QUAD, how))
     {
@@ -797,8 +798,9 @@ void renderShaftQuad(uint32 how, int32 a, int32 b, int32 c, int32 d, int32 depth
         r->args[1] = b;
         r->args[2] = c;
         r->args[3] = d;
-        r->args[5] = X_MIN(X_MAX(0, depth - 128) >> OT_SHIFT, OT_SIZE - 1);
+        return r->args[5] = X_MIN(X_MAX(0, depth - 128) >> OT_SHIFT, OT_SIZE - 1);
     }
+    return -1;
 }
 
 // Darkens the frame under the rectangle (VDP1 halves it; shade is ignored).
@@ -2595,6 +2597,11 @@ LEVEL_START void renderLevelInit()
 #endif
     // the rooms' vertices and faces come to high work RAM as views want them
     render::streamInit((uint8_t*)highAlloc(ROOM_STREAM_BYTES), ROOM_STREAM_BYTES, gGeometry, level.roomsCount, roomSource);
+#ifdef HUE_ROWS
+    raysLevel(!gHueMarks);
+#else
+    raysLevel(true);
+#endif
 }
 
 void renderLevelFree()
@@ -3305,6 +3312,7 @@ void flush_c()
 
     // the inventory's frames and the one after go up at once, as the cache
     // changes hands; the scene to go behind it too, held till it's copied
+    render::raysMake();
     gListPending = true;
     gListFields = gFrameFields;
     planeListMade();

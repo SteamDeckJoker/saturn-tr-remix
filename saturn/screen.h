@@ -107,6 +107,7 @@ void screenRelease(bool keepPicture);
 // the pictures shown so far, each of which leaves the bitmap to clear again.
 bool screenOverlayFree();
 void screenOverlay(bool show);
+void screenRays(bool show);      // the bitmap holds the rays (rays.cpp): shown though there is no overlay
 uint32_t screenPictures();
 
 // VDP1's frames hidden during play, the back colour showing round the
