@@ -1,0 +1,11 @@
+{
+ "about": "The scene after the Tomb of Tihocan. Andreas' rule: an object of several textures is all old or all new.",
+ "old_pictures": {
+  "papyrus: the writing and figures wash out": [436, 437, 438]
+ },
+ "match": true,
+ "whole": true,
+ "items": {},
+ "statics": {"33": 150, "36": 150, "38": 150},
+ "walls": [392, 412, 413, 418, 423, 432, 433, 434, 435, 436, 437, 438]
+}

@@ -16,7 +16,8 @@ What belongs to what, and which objects stay old, is chosen by level, tools/rema
 "items" {object type: TRM name}, "statics" and "bridges" {static mesh, object type: how far off its faces the
 remaster's may lie, units}, "walls" the pictures of walls and floors, never part of an object, "vines" the
 PlayStation's object textures of them and "leaves" the picture of a wall of leaves, "old_objects" {why: labels, as
-printed here}. An old object keeps every one of its textures, also those it shares.
+printed here}. An old object keeps every one of its textures, also those it shares. With "whole": true that is so of
+every model and static mesh that would be new only in part, also by what it shares with the rooms (whole_objects).
 The file holds game data: it stays out of the repository.
 """
 import collections
@@ -71,7 +72,7 @@ class Rooms:
         """Whether a room's list of index ranges is here, going on from index last."""
         count, kind = struct.unpack_from("<2I", b, at)
         a = struct.unpack_from("<6I", b, at + 24)
-        if not (0 < count < 16 and kind < 8 and a[0] == last and a[2] == a[0] + a[1] and a[4] == a[2] + a[3]
+        if not (0 < count < 16 and kind < 16 and a[0] == last and a[2] == a[0] + a[1] and a[4] == a[2] + a[3]
                 and a[4] + a[5] >= max(last, 1)):
             return False
         # the first one is searched for: a closer look
@@ -88,8 +89,9 @@ class Rooms:
         return x.reshape(-1, 3, 3), self.uv[i].reshape(-1, 3, 2), picture
 
 
-def item_triangles(path):
-    """A TRM file's triangles, as Rooms.around gives them. Only one of an unjointed object's: no bones are read."""
+def item_triangles(path, joint=None, mesh=None):
+    """A TRM file's triangles, as Rooms.around gives them. Of a jointed object (joint: which of its meshes) those
+    hanging on that joint, moved so that their middle is the original mesh's: no bones are read."""
     with open(path, "rb") as f:
         b = f.read()
     at = 8 + 44 * struct.unpack_from("<I", b, 4)[0]
@@ -104,8 +106,13 @@ def item_triangles(path):
         raise ValueError(f"{path}: no vertices found")
     i = np.frombuffer(b, "<u2", indices, at + 8).astype(int).reshape(-1, 3)
     v = np.frombuffer(b, np.uint8, offset=len(b) - 24 * vertices).reshape(-1, 24)
-    which = v[:, 15].astype(int)
-    return (v[:, :12].copy().view("<f4").astype(float)[i], (v[:, [19, 23]] / 255)[i],
+    which, xyz = v[:, 15].astype(int), v[:, :12].copy().view("<f4").astype(float)
+    if joint is not None:
+        i = i[(v[:, 16][i] == joint).sum(axis=1) >= 2]
+        if len(i):
+            own, theirs = xyz[i].reshape(-1, 3), np.array(mesh.vertices, float)
+            xyz = xyz - (own.min(axis=0) + own.max(axis=0) - theirs.min(axis=0) - theirs.max(axis=0)) / 2
+    return (xyz[i], (v[:, [19, 23]] / 255)[i],
             pictures[np.clip(which[i[:, 0]] - which.min(), 0, count - 1)])
 
 
@@ -168,21 +175,33 @@ def seen(folder, psx, mesh, corners, which, triangles, deep, cut, walls):
     normal = np.cross(e1, e2)
     slope = normal @ n
     best, colour = np.full(len(at), np.inf), np.zeros((len(at), 3))
+    # the samples and the triangles' boxes seen along the normal: a triangle is tried on the samples in its box alone
+    along = p[1] - p[0] if np.linalg.norm(p[1] - p[0]) > 0 else p[2] - p[1]
+    along = along / (np.linalg.norm(along) + 1e-9)
+    plane = np.stack([along, np.cross(n, along)], axis=1)
+    flat, boxes = np.where(live[:, None], place @ plane, np.inf), x @ plane
+    low, high = boxes.min(axis=1), boxes.max(axis=1)
+    wider = (high - low) * .02 + 1e-6
+    low, high = low - wider, high + wider
     for j in np.nonzero(np.abs(slope) > (.05 if cut else .25) * (np.linalg.norm(normal, axis=1) + 1e-9))[0]:
-        off = (x[j, 0] - place) @ normal[j] / slope[j]
-        r = place + off[:, None] * n - x[j, 0]
-        u, v = np.cross(r, e2[j]) @ n / slope[j], np.cross(e1[j], r) @ n / slope[j]
-        hit = np.nonzero(live & (u > -.005) & (v > -.005) & (u + v < 1.005) & (np.abs(off) < np.minimum(deep, best)))[0]
-        if not len(hit):
+        some = np.nonzero(((flat > low[j]) & (flat < high[j])).all(axis=1))[0]
+        if not len(some):
             continue
-        st = t[j, 0] + u[hit, None] * (t[j, 1] - t[j, 0]) + v[hit, None] * (t[j, 2] - t[j, 0])
+        off = (x[j, 0] - place[some]) @ normal[j] / slope[j]
+        r = place[some] + off[:, None] * n - x[j, 0]
+        u, v = np.cross(r, e2[j]) @ n / slope[j], np.cross(e1[j], r) @ n / slope[j]
+        hit = (u > -.005) & (v > -.005) & (u + v < 1.005) & (np.abs(off) < np.minimum(deep, best[some]))
+        if not hit.any():
+            continue
+        hit, off, u, v = some[hit], off[hit], u[hit], v[hit]
+        st = t[j, 0] + u[:, None] * (t[j, 1] - t[j, 0]) + v[:, None] * (t[j, 2] - t[j, 0])
         a = picture(folder, pictures[j])
         size = np.array([a.shape[1], a.shape[0]])
         st = np.clip((st * size).astype(int), 0, size - 1)
         c = a[st[:, 1], st[:, 0]]
         if cut:
-            hit, c = hit[c[:, 3] > .5], c[c[:, 3] > .5]
-        best[hit], colour[hit] = np.abs(off[hit]), c[:, :3]
+            hit, off, c = hit[c[:, 3] > .5], off[c[:, 3] > .5], c[c[:, 3] > .5]
+        best[hit], colour[hit] = np.abs(off), c[:, :3]
     def texel(a):
         return a.reshape((h, SAMPLES, w, SAMPLES) + a.shape[1:]).sum(axis=(1, 3))
     met = np.isfinite(best)
@@ -222,6 +241,25 @@ def like_rooms(lvl, psx, rooms, wanted):
     return out
 
 
+def whole_objects(psx, meshes, art):
+    """Takes the textures of every model (but Lara and her hands, types 0 to 6) and static mesh that has only some of
+    them in art out of it, until none is left new in part. Returns what was taken out, {object: its textures}."""
+    things = {f"type {m['type']}": meshes[m["start"]:m["start"] + m["count"]] for m in psx.models if m["type"] > 6}
+    things.update({f"static {s['id']}": [meshes[s["mesh"]]] for s in psx.static_meshes})
+    used = {k: {f[1] for mesh in v for f in mesh.quads + mesh.triangles if f[1] >= 256} for k, v in things.items()}
+    taken, again = {}, True
+    while again:
+        again = False
+        for thing, textures in used.items():
+            new = textures & set(art)
+            if new and new != textures:
+                taken[thing] = sorted(new)
+                for which in new:
+                    del art[which]
+                again = True
+    return taken
+
+
 def main():
     folder, name, data_dir, psx_dir, rooms_file, out = sys.argv[1:7]
     chosen = remaster.choices(name)
@@ -229,7 +267,8 @@ def main():
     walls, vines = chosen.get("walls", []), chosen.get("vines", [])
     old = {label for group in chosen.get("old_objects", {}).values() for label in group}
     lvl, psx = trsat.load(data_dir, name), trpsx.load(psx_dir, name)
-    meshes, there = trpsx.meshes(psx), Rooms(os.path.join(folder, "DATA", name + ".TRG"))
+    meshes = trpsx.meshes(psx)
+    there = Rooms(os.path.join(folder, "DATA", name + ".TRG")) if statics or bridges else None
     models = {m["type"]: meshes[m["start"]] for m in psx.models}
     jobs = []
     for s in psx.static_meshes:
@@ -238,8 +277,11 @@ def main():
             jobs += [(f"static {s['id']}", meshes[s["mesh"]],
                       there.around(r, [m["x"], m["y"], m["z"]], m["rotation"] * np.pi / 32768), statics[s["id"]])
                      for r, m in places[:3]]
-    jobs += [(item, models[kind], item_triangles(os.path.join(folder, "ITEM", item + ".TRM")), 90)
-             for kind, item in items.items() if kind in models]
+    counts = {m["type"]: (m["start"], m["count"]) for m in psx.models}
+    for kind, item in items.items():
+        path, (start, count) = os.path.join(folder, "ITEM", item + ".TRM"), counts.get(kind, (0, 0))
+        jobs += [(item, mesh, item_triangles(path, *(() if count == 1 else (k, mesh))), 90)
+                 for k, mesh in enumerate(meshes[start:start + count])]
     for kind, deep in bridges.items():
         jobs += [(f"bridge {kind}", models[kind],
                   there.around(psx.rooms[i["room"]], [i["x"], i["y"], i["z"]], i["rotation"] * np.pi / 32768), deep)
@@ -292,6 +334,8 @@ def main():
     kept = {which for which, faces in found.items() if any(f[1] in old for f in faces)}
     for which in kept & set(art):
         del art[which]
+    if chosen.get("whole"):
+        print(f"{name}: new in part only, so kept old:", whole_objects(psx, meshes, art))
     print(f"{name}: {len(art)} object textures the remaster's, {len(set(same) & set(art))} of them as in the rooms: {sorted(art)}")
     print(f"{name}: kept {sorted(set(found) - set(art))}; light x", {k: round(v, 2) for k, v in gain.items()})
     np.savez_compressed(out, **{str(i): a.astype(np.float32) for i, a in art.items()})
