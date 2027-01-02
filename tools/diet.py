@@ -213,6 +213,8 @@ class Atlas:
             for idx in (b >> 4, b & 15):
                 out += bytes(rgb(colors[idx]))
                 out.append(0 if (akill and idx == 0) or (ecd and idx == 15) else 255)
+        if t.get("flip"):       # a creature's, drawn mirrored (tools/creatureart.py)
+            out = np.frombuffer(out, np.uint8).reshape(h, w, 4)[:, ::-1].tobytes()
         return w, h, bytes(out)
 
     def add_image(self, w, h, rgba):
@@ -227,6 +229,8 @@ class Atlas:
         pix = t["tile"] * 8
         lut = ((t["clut"] + t["tile"]) & 0xFFFF) * 8
         texels = [q for b in data[pix:pix + t["w"] * t["h"] // 2] for q in (b >> 4, b & 15)]
+        if t.get("flip"):
+            texels = [q for y in range(t["h"]) for q in texels[y * t["w"]:(y + 1) * t["w"]][::-1]]
         return t["w"], t["h"], texels, list(struct.unpack_from(">16H", data, lut))
 
     def mean(self, index):
