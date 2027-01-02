@@ -6,6 +6,7 @@
   "papyrus: the writing and figures wash out": [436, 437, 438]
  },
  "match": true,
+ "match_objects": true,
  "whole": true,
  "items": {"35": "FALLING_BLOCK_7B", "36": "PENDULUM", "37": "SPIKES", "38": "ROLLING_BALL_4_7B", "39": "DARTS_7B",
   "40": "DART_EMITTER_7B", "42": "TEETH_TRAP_7B", "48": "MOVABLE_BLOCK_7A_7B", "55": "SWITCH_TYPE1_4_7A_7B", "56":

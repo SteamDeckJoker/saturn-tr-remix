@@ -5,6 +5,7 @@
   "painted tiles: darker, the red figures lose their edge": [222]
  },
  "match": true,
+ "match_objects": true,
  "whole": true,
  "items": {"48": "MOVABLE_BLOCK", "55": "SWITCH_TYPE1", "57": "DOOR_2", "74": "COG_1", "75": "COG_2", "76": "COG_3",
   "118": "PUZZLE_HOLE1_3A_3B", "122": "PUZZLE_DONE1_3A_3B"},

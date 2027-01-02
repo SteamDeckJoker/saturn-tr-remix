@@ -5,6 +5,7 @@
   "see-through windows, fences and grates: the bars wash out": [398, 399, 400]
  },
  "match": true,
+ "match_objects": true,
  "whole": true,
  "items": {"35": "FALLING_BLOCK_7A", "37": "SPIKES", "48": "MOVABLE_BLOCK_7A_7B", "49": "MOVABLE_BLOCK2_7A", "55":
   "SWITCH_TYPE1_4_7A_7B", "56": "SWITCH_TYPE2_7A_7B", "57": "DOOR_14", "58": "DOOR_7", "59": "DOOR_28", "65":

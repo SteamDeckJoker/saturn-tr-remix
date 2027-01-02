@@ -6,6 +6,7 @@
   "stone frames lose their pattern": [342]
  },
  "match": true,
+ "match_objects": true,
  "whole": true,
  "items": {"35": "FALLING_BLOCK_4_5_6", "37": "SPIKES", "38": "ROLLING_BALL_5", "48": "MOVABLE_BLOCK_4_5_6", "55":
   "SWITCH_TYPE1_5_6", "57": "DOOR_10", "58": "DOOR_9", "61": "DOOR_19", "62": "DOOR_8R", "63": "DOOR_20", "64":

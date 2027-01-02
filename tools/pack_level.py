@@ -1980,6 +1980,7 @@ class TextureTable:
         self.sub = bytearray(whole_textures(lvl))
         self.mips = {}      # (full-res offset, factor) -> a mip level's 4-bit texels (room_art)
         self.remastered = set()     # the room textures drawn from the remaster (remaster_art)
+        self.shaded = None  # the PlayStation's pictures under the remaster's (ps1_art)
         self.plain = None   # the room textures' sources before room_art's rework (shade_source)
         self.blob = bytearray()
         self.obj_off = self.add_segment(lvl.object_tex_data)
@@ -2189,7 +2190,17 @@ class TextureTable:
         for i, t in enumerate(self.lvl.room_textures):
             if "derived" not in t:
                 groups.setdefault(t["sub"][0] * 8, []).append(i)
-        kept, diffs, by_looks, remastered = [], [], [], []
+        kept, diffs, by_looks, remastered, redrawn = [], [], [], [], []
+
+        def draw(offset, members, texels, colors, held):
+            colors, pixels = [ps1art.lit(c, held) for c in colors], texart.pack_texels(texels)
+            self.sub[offset:offset + len(pixels)] = pixels
+            for i in members:
+                colr = self.sources[i][2]
+                self.sources[i] = (pixels, tuple(colors), colr, False)
+                for level in range(ROOM_TABLES):
+                    struct.pack_into(">16H", self.blob, colr + level * TABLE_BYTES, *colors)
+
         for offset, members in groups.items():
             t = self.lvl.room_textures[members[0]]
             w, h = t["w"] * 2, t["h"] * 2
@@ -2227,19 +2238,17 @@ class TextureTable:
                 solid = drawn[..., 3] >= .5 if drawn.shape[2] == 4 else solid
                 if drawn.shape[2] == 3 and (texels == 0).any():
                     drawn = None
+            draw(offset, members, texels, colors, held)
             if drawn is not None and drawn.shape[:2] == texels.shape:
-                texels, colors = texart.kmeans_fit(drawn[..., :3], solid, transparent, 0)
+                redrawn.append((offset, members, *texart.kmeans_fit(drawn[..., :3], solid, transparent, 0), held))
                 remastered += members
-            colors = [ps1art.lit(c, held) for c in colors]
-            pixels = texart.pack_texels(texels)
-            self.sub[offset:offset + len(pixels)] = pixels
-            for i in members:
-                colr = self.sources[i][2]
-                self.sources[i] = (pixels, tuple(colors), colr, False)
-                for level in range(ROOM_TABLES):
-                    struct.pack_into(">16H", self.blob, colr + level * TABLE_BYTES, *colors)
         self.derived_follow()
         if remastered:
+            # the remaster's last: they fade as the PlayStation's they replace, in as many tables of shades
+            self.shaded = list(self.sources[:len(self.lvl.room_textures)])
+            for one in redrawn:
+                draw(*one)
+            self.derived_follow()
             print(f"{self.lvl.name}: {len(remastered)} room textures the remaster's")
         self.remastered = set(remastered)
         if ps1:
@@ -2255,7 +2264,7 @@ class TextureTable:
         sharing texels must share their table. Call after the rooms are
         packed (faces mark textures see-through) and before pack."""
         if not hue_rows():
-            self.plain = list(self.sources[:len(self.lvl.room_textures)])
+            self.plain = list(self.shaded or self.sources[:len(self.lvl.room_textures)])
         groups = {}
         for i, t in enumerate(self.lvl.room_textures):
             if "derived" not in t:
@@ -2303,7 +2312,7 @@ class TextureTable:
 
     def shade_source(self, i):
         """The picture (its 4-bit pixels) and colours room texture i's shades are fitted to: its own, or before
-        room_art's rework, so a level with it fades as the one without and needs no more tables of shades."""
+        room_art's rework and the remaster's pictures, so a level with it fades as the one without and needs no more tables of shades."""
         return (self.plain or self.sources)[i][:2]
 
     def shade_adds(self, i, rows):

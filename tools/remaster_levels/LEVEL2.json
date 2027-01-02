@@ -5,6 +5,7 @@
   "the carved faces lose their headdress, with the frieze round them": [188, 189, 190]
  },
  "match": true,
+ "match_objects": true,
  "whole": true,
  "items": {"35": "FALLING_BLOCK", "36": "PENDULUM", "39": "DARTS", "40": "DART_EMITTER", "48": "MOVABLE_BLOCK", "55":
   "SWITCH_TYPE1", "56": "SWITCH_TYPE2_2", "57": "DOOR_3", "58": "DOOR_2", "59": "DOOR_27", "60": "DOOR_30", "61":

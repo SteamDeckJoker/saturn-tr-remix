@@ -8,6 +8,7 @@
   "stone frames lose their pattern": [307]
  },
  "match": true,
+ "match_objects": true,
  "whole": true,
  "items": {"35": "FALLING_BLOCK_4_5_6", "36": "PENDULUM", "37": "SPIKES", "38": "ROLLING_BALL_4_7B", "43":
   "DAMOCLES_SWORD", "44": "THORS_HANDLE", "45": "THORS_HEAD", "47": "MOVING_BAR_4", "48": "MOVABLE_BLOCK_4_5_6", "55":

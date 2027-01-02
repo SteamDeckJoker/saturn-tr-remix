@@ -5,6 +5,7 @@
   "painted tiles: darker, the red figures lose their edge": [222, 251, 252, 253]
  },
  "match": true,
+ "match_objects": true,
  "whole": true,
  "items": {"35": "FALLING_BLOCK_3B", "37": "SPIKES", "38": "ROLLING_BALL_3B", "39": "DARTS", "40": "DART_EMITTER", "48":
   "MOVABLE_BLOCK_3B", "53": "FALLING_CEILING1_3B", "55": "SWITCH_TYPE1", "57": "DOOR_4", "58": "DOOR_5", "59": "DOOR_6",

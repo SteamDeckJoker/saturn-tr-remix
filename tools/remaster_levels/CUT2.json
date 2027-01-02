@@ -4,6 +4,7 @@
   "papyrus: the writing and figures wash out": [436, 437, 438]
  },
  "match": true,
+ "match_objects": true,
  "whole": true,
  "items": {},
  "walls": [392, 412, 413, 418, 423, 432, 433, 434, 435, 436, 437, 438],
