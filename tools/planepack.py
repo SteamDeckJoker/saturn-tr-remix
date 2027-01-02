@@ -715,10 +715,11 @@ def shade_picks(colours, counts):
     return picks
 
 
-def shade_tables(sources):
+def shade_tables(sources, most=256):
     """What the game reads of the room textures' shades (saturn/os.cpp osShadeTables, render.cpp rebaseInit), the
     end of a level's .SUB. sources: each room texture's (colours, how many texels take each, whether a dark rock, the
-    level's curve or None), or None for one with no texels of its own. Textures of the same steps and picks share a table."""
+    level's curve or None), or None for one with no texels of its own. Textures of the same steps and picks share a table.
+    most: how many tables at most; a texture's is a byte."""
     place, table_of = {}, []
     for source in sources:
         if not source:
@@ -732,12 +733,12 @@ def shade_tables(sources):
             steps += [-min(light - PS1_BASE, 15) for light in range(PS1_BASE + 1, LEVELS)]
         table = struct.pack(">B33b15B", rock, *steps, steps[-1], *shade_picks(colours, counts))
         table_of.append(place.setdefault(table, len(place)))
-    if len(place) > 256:        # a texture's is a byte: the least different of them, by all but the picks, made one
-        print(f"{len(place)} tables of room shades, {len(place) - 256} drawn by the nearest of the others")
+    if len(place) > most:       # the least different of them, by all but the picks, made one
+        print(f"{len(place)} tables of room shades, {len(place) - most} drawn by the nearest of the others")
         tables = list(place)
         steps = np.array([struct.unpack_from(">34b", t) for t in tables], int)
         gone = {}
-        while len(tables) - len(gone) > 256:
+        while len(tables) - len(gone) > most:
             left = [i for i in range(len(tables)) if i not in gone]
             apart = np.abs(steps[left][:, None] - steps[left][None]).sum(2) + 10 ** 6 * np.eye(len(left), dtype=int)
             i, k = divmod(int(apart.argmin()), len(left))

@@ -495,11 +495,11 @@ void* osHighAlloc(uint32 bytes)
 // The level's path searches: in low work RAM, or what's spare of high work RAM where a big level leaves too little there
 // (gameLoadLevel).
 #define LOW_KEPT        (48 * 1024)     // left for the eased light, the bodies and the changeable sectors
-#define HIGH_KEPT       (108 * 1024)    // left for the renderer's (render.cpp renderLevelInit)
+uint32 renderHighNeed();                // render.cpp
 
 void* osCellsAlloc(uint32 bytes)
 {
-    if (level.version == PKD_TIGHT && osLowLeft() < bytes + LOW_KEPT && osHighLeft() >= bytes + HIGH_KEPT)
+    if (level.version == PKD_TIGHT && osLowLeft() < bytes + LOW_KEPT && osHighLeft() >= bytes + renderHighNeed())
         return osHighAlloc(bytes);
     return osLowAlloc(bytes);
 }

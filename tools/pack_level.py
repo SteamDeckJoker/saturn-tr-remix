@@ -136,6 +136,7 @@ VERTEX_SIZE = 8     # render.h Vertex
 # The expansion's levels (tools/unfinished.py) have up to half as many faces again as any of the game's: a room's are held
 # in 8 bytes each, not 12 (tight_face), which the game opens out as it copies them (renderer/roomstream.cpp)
 TIGHT_LEVELS = {"EGYPT", "CAT", "END", "END2"}
+SHADE_TABLES_TIGHT = 191        # their tables of room shades at most: renderer/faces.h REBASE_CLASSES, the first the level's own
 
 
 def tight_face(flags, *corners):
@@ -2314,7 +2315,7 @@ class TextureTable:
             rows = texart.texels_of(bytes(pixels), t["w"] * 2, t["h"] * 2).tolist()
         return planepack.rebase_adds(colors, rows, planepack.level_curve(self.lvl.name))
 
-    def shade_tables(self):
+    def shade_tables(self, most=256):
         """The room textures' shades as the game reads them after the .SUB (planepack.shade_tables), or only their
         length where the light isn't the PlayStation's or the hue rows fade. Call after pack."""
         off = os.environ.get("PS1_LIGHTING") != "1" or os.environ.get("NO_REBASE") == "1" or hue_rows()
@@ -2327,7 +2328,7 @@ class TextureTable:
             counts = np.bincount(texart.texels_of(bytes(pixels), t["w"] * 2, t["h"] * 2).ravel(), minlength=16)
             sources.append((colors, counts.tolist(), bool(self.entries[i][3] & TEX_ATTR_DARK_ROCK),
                             planepack.level_curve(self.lvl.name)))
-        return planepack.shade_tables(sources)
+        return planepack.shade_tables(sources, most)
 
     def derived_follow(self):
         """Each derived room texture (split_faces) as its parent now stands: its texels cut from the parent's, its
@@ -4309,7 +4310,7 @@ def main():
     sub_path = os.path.splitext(out_path)[0] + ".SUB"
     detail = packer.textures.detail_set()
     with trsat.write_new(sub_path) as f:
-        f.write(detail + packer.textures.shade_tables())
+        f.write(detail + packer.textures.shade_tables(SHADE_TABLES_TIGHT if lvl.name in TIGHT_LEVELS else 256))
     spare = vram_check(name, len(packer.textures.blob), len(detail), len(lvl.item_tex_data))
     sfx_path = os.path.splitext(out_path)[0] + ".SFX"
     with trsat.write_new(sfx_path) as f:

@@ -2200,6 +2200,33 @@ LEVEL_START static void hueInit()
 }
 
 #endif
+
+// The high work RAM renderLevelInit takes for a level, its rooms' stream included: what the path searches leave
+// there (os.cpp osCellsAlloc). Its doors' alike (doorsInit).
+uint32 renderHighNeed()
+{
+    uint32 portals = 0, lights = 0;
+    for (int32 i = 0; i < level.roomsCount; i++)
+    {
+        portals += level.roomsInfo[i].portalsCount;
+        lights += level.roomsInfo[i].lightsCount;
+    }
+    uint32 bytes = level.roomsCount * (sizeof(render::RoomLevel) + sizeof(render::RoomGeometry) + sizeof(render::RoomLights))
+        + portals * sizeof(Portal) + lights * sizeof(Light);
+    const uint8* tableOf;
+    const uint8* tables = (const uint8*)osShadeTables(tableOf);
+    if (tables) {
+        bytes += (((const uint16*)(tableOf - 4))[1] + 1) * ROOM_SHADES * 2;
+    } else {
+        bytes += ROOM_SHADES * 2;
+    }
+#ifdef HUE_ROWS
+    if (gHueLoaded.on) {
+        bytes += HUE_BYTES + sizeof(gShadeGouraud);
+    }
+#endif
+    return bytes + ROOM_STREAM_BYTES + 1024;    // (1 KB: what rounding takes)
+}
 // The steps texture i's shade takes off, as the face stage will draw it.
 static int32 shadeDarkness(uint32 i, int32 shade)
 {
