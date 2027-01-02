@@ -12,6 +12,7 @@
 
 EWRAM_DATA LevelID gNextLevel = LVL_MAX;
 EWRAM_DATA uint32 gLevelStarts;     // levels, saves and cutscenes started: the clock restarts after each
+EWRAM_DATA int32 gEnemySlots = MAX_ENEMIES;
 EWRAM_DATA Nav::Cell* gLaraNavCells;  // the players' path searches' cells, a level's boxes each (gameLoadLevel)
 static bool gSavePromptDue;     // the level's end asks "Save Game?" before the next loads
 static bool gStatsDue;          // and before that shows the finished level's statistics
@@ -685,7 +686,9 @@ void gameLoadLevel(const void* data)
     // searches (hers follows water currents), a cell a box each, then all the
     // rest for the rooms' changeable sectors
     gLaraNavCells = (Nav::Cell*)osCellsAlloc(MAX_PLAYERS * level.boxesCount * sizeof(Nav::Cell));
-    for (int32 i = 0; i < MAX_ENEMIES; i++) {
+    // (up to 14 KB each in the Egypt of the expansion, and its doors' and blocks' sectors need the room)
+    gEnemySlots = level.version == PKD_TIGHT && level.boxesCount > 1500 ? MAX_ENEMIES - 1 : MAX_ENEMIES;
+    for (int32 i = 0; i < gEnemySlots; i++) {
         enemiesExtra[i].nav.cells = (Nav::Cell*)osCellsAlloc(level.boxesCount * sizeof(Nav::Cell));
     }
     void renderLevelLow();      // saturn/render.cpp: the renderer's own, the items' eased light

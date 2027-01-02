@@ -30,6 +30,7 @@ GAME = ["GYM", "LEVEL1", "LEVEL2", "LEVEL3A", "LEVEL3B", "LEVEL4", "LEVEL5", "LE
         "LEVEL8A", "LEVEL8B", "LEVEL8C", "LEVEL10A", "LEVEL10B", "LEVEL10C"]
 # the pictures of a level's rooms this near another (the mean of 31 a channel) are drawn as that one (alike)
 ALIKE = {"CAT": 3.0, "EGYPT": 1.2, "END": 1.0}
+ROOM_TEXTURES = 288         # at most: renderer/frame.h MAX_ROOM_TEXTURES
 CRYSTAL_SPRITES = 231       # the room sprites' sequence
 SATURN_WIDTH = {16: 32, 48: 64}     # the Saturn holds textures this wide drawn out to the next width it uses
 
@@ -507,7 +508,14 @@ def main():
         shift = first.get(CRYSTAL_SPRITES, 0) - ours.get(CRYSTAL_SPRITES, 0)
         order, place, ranges = textures(lvl)
         if name in ALIKE:
-            order, place, ranges = alike(lvl, order, place, ranges, ALIKE[name])
+            apart = ALIKE[name]
+            fewer = alike(lvl, order, place, ranges, apart)
+            while len(fewer[0]) > ROOM_TEXTURES:
+                apart = round(apart + 0.1, 1)
+                fewer = alike(lvl, order, place, ranges, apart)
+            order, place, ranges = fewer
+        if len(order) > ROOM_TEXTURES:
+            raise ValueError(f"{name}: {len(order)} room textures, {ROOM_TEXTURES} at most")
         sat, own = sat_file(lvl, donor, order, place, ranges, library, shift)
         base = os.path.join(out_dir, "DATA", name)
         with trsat.write_new(base + ".SAT") as f:

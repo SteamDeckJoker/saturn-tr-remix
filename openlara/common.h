@@ -3433,6 +3433,7 @@ const void* osLoadLevel(LevelID id);
 // vertices and faces are copied into as views want them (renderer/roomstream.h).
 void* osHighAlloc(uint32 bytes);
 uint32 osHighLeft();
+extern int32 gEnemySlots;           // how many creatures act at once: MAX_ENEMIES, one less where their path searches would take too much (gameLoadLevel)
 void* osCellsAlloc(uint32 bytes);   // for the path searches: there, or from high work RAM
 void* osLowAlloc(uint32 bytes);     // from the low work RAM the level leaves, all of it again for the next
 uint32 osLowLeft();

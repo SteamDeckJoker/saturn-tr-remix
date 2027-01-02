@@ -4192,10 +4192,16 @@ def wet_textures(lvl):
             lvl.room_textures.append(dict(lvl.room_textures[tex], wet=True))
             lvl.room_textures[tex]["twin"] = of[tex]
         return of[tex]
+    # where there are too many for the renderer, those on the fewest faces stay the dry rooms'
+    used = collections.Counter(tex for room in lvl.rooms if room.flags & 1
+                               for tex in [q[4] for q in room.quads] + [t[3] for t in room.triangles] if tex not in animated)
+    dry = {tex for tex, _ in used.most_common()[max(WET_TEXTURES - len(lvl.room_textures), 0):]}
+    if dry:
+        print(f"{lvl.name}: {len(dry)} textures of water's rooms, {sum(used[t] for t in dry)} faces of {sum(used.values())}, the dry rooms'")
     for room in lvl.rooms:
         if room.flags & 1:
-            room.quads = [(*q[:4], own(q[4]), *q[5:]) for q in room.quads]
-            room.triangles = [(*t[:3], own(t[3]), *t[4:]) for t in room.triangles]
+            room.quads = [(*q[:4], q[4] if q[4] in dry else own(q[4]), *q[5:]) for q in room.quads]
+            room.triangles = [(*t[:3], t[3] if t[3] in dry else own(t[3]), *t[4:]) for t in room.triangles]
     under = len(of)
     seen = {i for i, room in enumerate(lvl.rooms) if room.flags & 1}
     for _ in range(WET_SIGHT):
@@ -4331,6 +4337,8 @@ def main():
         f.write(packer.textures.blob)
     sub_path = os.path.splitext(out_path)[0] + ".SUB"
     detail = packer.textures.detail_set()
+    if len(lvl.room_textures) > WET_TEXTURES:
+        raise SystemExit(f"error: {name}: {len(lvl.room_textures)} room textures, {WET_TEXTURES} at most (renderer/frame.h)")
     with trsat.write_new(sub_path) as f:
         f.write(detail + packer.textures.shade_tables(SHADE_TABLES_TIGHT if lvl.name in TIGHT_LEVELS else 256))
     spare = vram_check(name, len(packer.textures.blob), len(detail), len(lvl.item_tex_data))
