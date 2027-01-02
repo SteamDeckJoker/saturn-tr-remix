@@ -418,6 +418,8 @@ void progressGraphics()
         gResolutionTall = gProgress.shadows >> 1 & 1;
     if (!(gGraphicsChanged & GRAPHICS_ASPECT))
         gWidescreen = gProgress.shadows >> 2 & 1;
+    if (!(gGraphicsChanged & GRAPHICS_REVERB))
+        gReverb = !(gProgress.shadows >> 3 & 1);
     renderShadows();
 }
 

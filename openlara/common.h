@@ -2837,7 +2837,7 @@ struct Progress
     uint8 position;
     uint8 bonus;        // the game finished: the bonus game (retail's 0x06092491, saved with the rest)
     uint8 ps1Colours;   // Visual Enhancements, Appearance and Targeting as the game was saved (game.h SAVED_PS1, ...)
-    uint8 shadows;      // gShadowsOriginal (bit 0), gResolutionTall (bit 1) and gWidescreen (bit 2) as the game was saved
+    uint8 shadows;      // gShadowsOriginal (bit 0), gResolutionTall (bit 1), gWidescreen (bit 2) and no gReverb (bit 3) as the game was saved
 };
 
 // The file in backup RAM: the level played's header (cleared at each
@@ -2900,10 +2900,11 @@ extern uint8 gAutoTarget;           // its Targeting, at once: the next enemy ta
 extern uint8 gShadowsOriginal;      // the Graphics item's Shadows: retail's solid black, not every other pixel of it
 extern uint8 gResolutionTall;       // the Graphics item's Resolution: 240 lines, not the original's 224
 extern uint8 gWidescreen;           // its Aspect Ratio: a view for a 16:9 screen that stretches the picture (camera.h)
+extern uint8 gReverb;               // its Reverberation: the sounds echo by the size of the camera's room (saturn/sound.cpp)
 // the Graphics items changed since power-on (GRAPHICS_VISUAL, ...): a load keeps the player's choice for those
 // and takes the saved game's for the rest
 extern uint8 gGraphicsChanged;
-enum { GRAPHICS_VISUAL = 1, GRAPHICS_SHADOWS = 2, GRAPHICS_RESOLUTION = 4, GRAPHICS_APPEARANCE = 8, GRAPHICS_TARGETING = 16, GRAPHICS_ASPECT = 32 };
+enum { GRAPHICS_VISUAL = 1, GRAPHICS_SHADOWS = 2, GRAPHICS_RESOLUTION = 4, GRAPHICS_APPEARANCE = 8, GRAPHICS_TARGETING = 16, GRAPHICS_ASPECT = 32, GRAPHICS_REVERB = 64 };
 extern SaveFile gSaveFile;
 
 extern int32 gCurTrack;
