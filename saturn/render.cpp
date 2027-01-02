@@ -3180,6 +3180,7 @@ bool renderBackground(const void* background)
 
 void* copyBackground()
 {
+    screenDimAgain();
     return &gSceneBackground;
 }
 

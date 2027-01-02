@@ -97,6 +97,8 @@ void screenLines(int32_t from);
 // VDP1's frames dim and the picture brightens again over 30 vblanks, as the
 // original's inventory closes (0603aaf0); nothing without a picture.
 void screenClosing();
+// Another page over the scene a closing one leaves ("Save Game?" after the ring): dim again, as screenCapture's.
+void screenDimAgain();
 
 // The game's frames show again from the next one VDP1 draws: over the picture
 // with keepPicture (VDP1 clears to transparent), or on black.

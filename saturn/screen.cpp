@@ -783,6 +783,14 @@ void screenClosing()
     fade(FADE_PICTURE, 0, 30);
 }
 
+void screenDimAgain()
+{
+    if (!gCaptured)
+        return;
+    fade(FADE_PICTURE, PICTURE_DIM, 15);
+    fade(FADE_FRAMES, 0, 5);
+}
+
 volatile uint16_t* screenBlank()
 {
     vdp1OnNextFrame(nullptr);
