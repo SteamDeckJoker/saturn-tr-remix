@@ -128,6 +128,10 @@ the others and saved with the game:
   - *Remix+*: the same with light that multiplies the colours as the PlayStation's does, where the Saturn's shading
     adds to them (`tools/huerows.py`, Multiply Light). It takes 15 KB more of work RAM. `make disc HUE_ROWS=0`
     leaves it out.
+  - *Remaster* and *Remaster+*: *Remix* and *Remix+* with textures of *Tomb Raider I-III Remastered*, only for those who
+    have converted them from their own copy (`tools/remaster.py`) into `external_resources/remaster/`, as
+    `LEVEL1.rooms.npz` and `LEVEL1.objects.npz`. A level without them is Remix's or Remix+'s, and with none at all the
+    menu is without the two.
 - **Appearance**: Lara as in *Tomb Raider*, the Saturn's own model, or as in *Tomb Raider II* (the first choice), with
   the braid and shape [below](#laras-braid).
 
