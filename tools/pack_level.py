@@ -1915,11 +1915,12 @@ def remaster_objects(lvl, psx, groups, there, clear):
         return
     out, drawn, made = bytearray(lvl.object_tex_data), set(), {}
     with np.load(path) as file:
-        art = {int(name): file[name].astype(np.float64) for name in file.files}
+        art = {int(name): file[name].astype(np.float64) for name in file.files if name != "stay"}
+        stay = set(file["stay"].tolist()) if "stay" in file.files else set()    # the Saturn's that keep their old picture
     parts = object_parts(lvl, psx)
     for number, group in enumerate(groups):
         which, left, top, right, bottom = (there[number], 0, 0, 1, 1) if there[number] in art else parts.get(number, [None] * 5)
-        if which not in art:
+        if which not in art or number in stay:
             continue
         new = art[which]
         t = psx.object_textures[which]

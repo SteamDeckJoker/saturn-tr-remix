@@ -12,11 +12,22 @@
  "match_objects": true,
  "whole": true,
  "items": {},
- "statics": {"10": 200, "33": 200},
+ "plants": {
+  "static 0": {"leaves": [3021, 3023], "rims": {"1022": 1021}},
+  "static 2": {"leaves": [60], "rims": {"1031": 1033}}
+ },
+ "plates": {"1148": [3013, 0.63, 0.65, 0.77, 0.79], "1173": [3013, 0.63, 0.65, 0.77, 0.79]},
+ "light": {"static 35": [0.87, 0.80, 0.75]},
+ "own": {"static 16": [3024], "static 35": [3013, 3014, 3015]},
+ "old_apart": {"another model there (one picture is the fountain's too)": ["static 15"],
+  "Andreas: the old plants look better (their pot is another's too)": ["static 1", "static 3"],
+  "another model there (one picture is the flower box's too)": ["static 13"]},
+ "statics": {"0": 200, "2": 200, "16": 200, "33": 200, "35": 200},
  "whole_sides": true,
  "walls": [14, 15, 16, 17, 18, 19, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 40, 41, 42, 43, 44,
   45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 57, 58, 63],
  "old_objects": {
-  "other models there, or parts of the old one are lost (plants share their pot with one that turns grey)": ["static 0", "static 3", "static 4", "static 11", "static 12", "static 13", "static 14", "static 15", "static 16", "static 17", "static 18", "static 19", "static 30", "static 31", "static 32", "static 34", "static 35"]
+  "Andreas: the old one has more detail": ["static 10"],
+  "other models there, or parts of the old one are lost": ["static 4", "static 11", "static 12", "static 14", "static 17", "static 18", "static 19", "static 30", "static 31", "static 32", "static 34"]
  }
 }

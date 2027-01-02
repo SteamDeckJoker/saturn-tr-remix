@@ -9,6 +9,9 @@
  "whole": true,
  "items": {"48": "MOVABLE_BLOCK", "55": "SWITCH_TYPE1", "57": "DOOR_2", "74": "COG_1", "75": "COG_2", "76": "COG_3",
   "118": "PUZZLE_HOLE1_3A_3B", "122": "PUZZLE_DONE1_3A_3B"},
+ "statics": {"33": 200, "34": 200},
+ "own": {"static 33": [830, 831], "static 34": [830, 831]},
+ "whole_sides": true,
  "bridges": {"68": 60, "69": 60, "70": 60},
  "walls": [65, 126, 132, 135, 154, 155, 195, 196, 197, 198, 199, 200, 201, 206, 207, 208, 209, 210, 211, 212, 213, 214,
   215, 216, 217, 218, 219, 220, 221, 222, 230, 231, 232, 233, 234, 235, 236, 237, 238, 239, 240, 241, 242, 243, 244,
@@ -18,7 +21,7 @@
   "blotchy": ["MOVABLE_BLOCK"],
   "the model there is another, its picture smears or misses": ["COG_1", "COG_2", "COG_3"],
   "key and puzzle holes get hard to make out": ["PUZZLE_HOLE1_3A_3B", "PUZZLE_DONE1_3A_3B"],
-  "other models there (plants, bones, statues, furniture), of which the old faces show shreds": ["static 6", "static 7", "static 20", "static 21", "static 22", "static 23", "static 24", "static 25", "static 26", "static 30", "static 33", "static 34", "static 45", "static 48"],
+  "other models there (plants, bones, statues, furniture), of which the old faces show shreds": ["static 6", "static 7", "static 20", "static 21", "static 22", "static 23", "static 24", "static 25", "static 26", "static 30", "static 45", "static 48"],
   "part of it only is found": ["bridge 68", "bridge 69", "bridge 70"]
  }
 }

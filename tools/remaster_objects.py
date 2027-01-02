@@ -18,6 +18,13 @@ remaster's may lie, units}, "walls" the pictures of walls and floors, never part
 PlayStation's object textures of them and "leaves" the picture of a wall of leaves, "old_objects" {why: labels, as
 printed here}. An old object keeps every one of its textures, also those it shares. With "whole": true that is so of
 every model and static mesh that would be new only in part, also by what it shares with the rooms (whole_objects).
+"plants" {label: {"leaves": the pictures its faces with holes show, not the pot behind them; "rims": {a pot's top: its side};
+"mirrors": {the same face seen from behind: the face}}}; a plant gets one change of brightness, leaves and pot alike.
+"own" {label: the remaster's pictures its faces may show}, where a wall or the floor comes through otherwise.
+"plates" {object texture: [picture, x0, y0, x1, y1]}, a plain piece of a picture for a texture that many faces share.
+"light" {label: [red, green, blue]} sets what an object's colours are multiplied with, where neither match suits.
+"old_apart" {why: static meshes} stay old beside new ones they share textures with on the PlayStation, where the Saturn
+has a copy for each (saturn_textures).
 "old_textures" {why: object textures} keeps single ones. "match_objects" brings an object to the original's colour,
 not to its brightness alone; "whole_sides" takes textures that lie on several sides of it from the same side.
 The file holds game data: it stays out of the repository.
@@ -237,13 +244,19 @@ def beside(mesh, triangles, deep):
 
 def faces_of(job):
     """Each face of one placed object: (object texture, label, how much of it is met, its size, picture, ...)."""
-    folder, psx, walls, label, mesh, triangles, deep = job
+    folder, psx, walls, label, mesh, triangles, deep, leaves, own = job
     out = []
+    x, t, pictures = triangles
+    k = np.isin(pictures, leaves or pictures)
+    green = x[k], t[k], pictures[k]
+    k = np.isin(pictures, own or pictures)
+    triangles = x[k], t[k], pictures[k]
     for corners, which in mesh.quads + mesh.triangles:
         if which < 256:
             continue        # a plain colour
         solid = original(psx, which)[1]
-        colour, met, live = seen(folder, psx, mesh, corners, which, triangles, deep, not solid.all(), walls)
+        cut = not solid.all()
+        colour, met, live = seen(folder, psx, mesh, corners, which, green if cut else triangles, deep, cut, walls)
         p = np.array([mesh.vertices[k] for k in corners[:3]], float)
         size = np.linalg.norm(np.cross(p[1] - p[0], p[2] - p[0]))
         n = np.cross(p[1] - p[0], p[2] - p[0]) / (size + 1e-9)
@@ -269,12 +282,13 @@ def like_rooms(lvl, psx, rooms, wanted):
     return out
 
 
-def whole_objects(psx, meshes, art):
+def whole_objects(psx, meshes, art, apart=()):
     """Takes the textures of every model (but Lara and her hands, types 0 to 6) and static mesh that has only some of
-    them in art out of it, until none is left new in part. Returns what was taken out, {object: its textures}."""
+    them in art out of it, until none is left new in part; those in apart are old altogether. Returns what was taken out, {object: its textures}."""
     things = {f"type {m['type']}": meshes[m["start"]:m["start"] + m["count"]] for m in psx.models if m["type"] > 6}
-    things.update({f"static {s['id']}": [meshes[s["mesh"]]] for s in psx.static_meshes})
-    used = {k: {f[1] for mesh in v for f in mesh.quads + mesh.triangles if f[1] >= 256} for k, v in things.items()}
+    things.update({f"static {s['id']}": [meshes[s["mesh"]]] for s in psx.static_meshes if f"static {s['id']}" not in apart})
+    used = {k: {f[1] for mesh in v for f in mesh.quads + mesh.triangles
+                if f[1] >= 256 and original(psx, f[1])[1].any()} for k, v in things.items()}
     taken, again = {}, True
     while again:
         again = False
@@ -288,12 +302,61 @@ def whole_objects(psx, meshes, art):
     return taken
 
 
+def plate(folder, number, box, size):
+    """A piece of one of the remaster's pictures (x0, y0, x1, y1, 0 .. 1) at size, h x w x 3, 0 .. 31."""
+    a, (h, w), (x0, y0, x1, y1) = picture(folder, number), size, box
+    n = 8
+    y = ((y0 + (y1 - y0) * (np.arange(h * n) + .5) / (h * n)) * a.shape[0]).astype(int)
+    x = ((x0 + (x1 - x0) * (np.arange(w * n) + .5) / (w * n)) * a.shape[1]).astype(int)
+    return gamma(a[y][:, x, :3].reshape(h, n, w, n, 3).mean(axis=(1, 3))) * 31
+
+
+def rooted(rgb, met):
+    """A plant's picture moved down to its lower edge, where up to 4 rows of it showed its pot alone."""
+    gap = met.shape[0] - 1 - np.nonzero(met.any(axis=1))[0].max()
+    if not 0 < gap <= 4:
+        return rgb, met
+    rgb, met = np.roll(rgb, gap, axis=0), np.roll(met, gap, axis=0)
+    met[:gap] = False
+    return rgb, met
+
+
+def rim(top, side):
+    """A pot's rim around the earth, a texel wide as in the original: the upper row of its side's picture."""
+    def row(n):
+        return side[0][np.arange(n) * side.shape[1] // n, :3]
+    h, w = top.shape[:2]
+    top[0, :, :3] = top[-1, :, :3] = row(w)
+    top[:, 0, :3] = top[:, -1, :3] = row(h)
+
+
+def saturn_textures(lvl, apart):
+    """The Saturn's object textures of the static meshes in apart. Its statics have textures of their own where the
+    PlayStation's share one, so one of them can stay old beside a new one; it is an error if they share there too."""
+    meshes, mine, others = trsat.meshes(lvl, edited=False), set(), set()
+    flat = (trsat.MESH_T_COLOR, trsat.MESH_R_COLOR)
+    statics = {s["mesh"]: f"static {s['id']}" for s in lvl.static_meshes}
+    lara = {k for m in lvl.models if m["type"] <= 6 for k in range(m["start"], m["start"] + m["count"])}    # always old
+    for i, mesh in enumerate(meshes):
+        if i in lara:
+            continue
+        (mine if statics.get(i) in apart else others).update(f[2] >> 4 for f in mesh.faces if f[0] not in flat)
+    mine, others = ({n for n in part if n < len(lvl.object_textures)} for part in (mine, others))
+    def tiles(part):
+        return {v for n in part for t in [lvl.object_textures[n]] for v in (t["tile"], *t["sub"]) if v != 1}
+    if mine & others or tiles(mine) & tiles(others):
+        raise ValueError(f"{lvl.name}: {sorted(apart)} share textures {sorted(mine & others)} on the Saturn too")
+    return sorted(mine)
+
+
 def main():
     folder, name, data_dir, psx_dir, rooms_file, out = sys.argv[1:7]
     chosen = remaster.choices(name)
     items, statics, bridges = ({int(k): v for k, v in chosen.get(key, {}).items()} for key in ("items", "statics", "bridges"))
     walls, vines = chosen.get("walls", []), chosen.get("vines", [])
+    plants, plates = chosen.get("plants", {}), chosen.get("plates", {})
     old = {label for group in chosen.get("old_objects", {}).values() for label in group}
+    apart = {label for group in chosen.get("old_apart", {}).values() for label in group}
     lvl, psx = trsat.load(data_dir, name), trpsx.load(psx_dir, name)
     meshes = trpsx.meshes(psx)
     there = Rooms(os.path.join(folder, "DATA", name + ".TRG"), psx.rooms) if statics or bridges else None
@@ -315,11 +378,12 @@ def main():
                   there.around(psx.rooms[i["room"]], [i["x"], i["y"], i["z"]], i["rotation"] * np.pi / 32768), deep)
                  for i in [i for i in psx.items if i["type"] == kind][1:2]]
     # an old object is not looked at, its textures only kept
-    kept = {f[1] for label, mesh, *_ in jobs if label in old for f in mesh.quads + mesh.triangles}
+    kept = {f[1] for label, mesh, *_ in jobs if label in old - apart for f in mesh.quads + mesh.triangles}
     jobs = [job for job in jobs if job[0] not in old]
     found, shown = collections.defaultdict(list), {}
     with multiprocessing.Pool() as pool:
-        for faces in pool.imap(faces_of, [(folder, psx, walls, label, mesh, beside(mesh, triangles, deep), deep)
+        for faces in pool.imap(faces_of, [(folder, psx, walls, label, mesh, beside(mesh, triangles, deep), deep,
+                                            plants.get(label, {}).get("leaves"), chosen.get("own", {}).get(label))
                                            for label, mesh, triangles, deep in jobs], 1):
             for face in faces:
                 found[face[0]].append(face)
@@ -343,17 +407,23 @@ def main():
         cut = not solid.all()
         if which in same or ((met & solid).sum() <= .25 * solid.sum() if cut else cover <= .6):
             continue
+        if str(which) in plates:
+            number, *box = plates[str(which)]
+            rgb, met = plate(folder, number, box, was.shape[:2]), live
         taken[which] = rgb, met, live, cut, label
         by[label].append((rgb[met], was[solid]))
     art = {}
     # one change of brightness an object, to the original's, or of each channel
     means = {label: [np.concatenate([part[k] for part in parts]) for k in (0, 1)] for label, parts in by.items()}
-    gain = {label: np.clip(b.mean(axis=0) / np.maximum(a.mean(axis=0), .5), .6, 1.7) if chosen.get("match_objects")
+    gain = {label: np.clip(b.mean(axis=0) / np.maximum(a.mean(axis=0), .5), .6, 1.7) if chosen.get("match_objects") and label not in plants
             else float(np.clip(texart.lum(b).mean() / texart.lum(a).mean(), .6, 1.7)) for label, (a, b) in means.items()}
+    gain.update({label: np.array(light) for label, light in chosen.get("light", {}).items()})
     for which, (rgb, met, live, cut, label) in taken.items():
         was, solid = original(psx, which)
         rgb = np.clip(rgb * gain[label], 0, 31)
         if cut:
+            if label in plants:
+                rgb, met = rooted(rgb, met)
             rgb, solid = np.where(met[..., None], rgb, was), np.where(live, met, solid)
         else:
             rgb = texart.filled(rgb, met)
@@ -372,14 +442,22 @@ def main():
             rgb = leaves[np.arange(h) % 64][:, np.arange(w) % 64] * (shade / shade[solid].mean())[..., None] ** .8
             rgb *= light[solid].mean() / texart.lum(rgb[solid]).mean()
             art[which] = np.concatenate([np.clip(rgb, 0, 31), solid[..., None]], axis=2)
+    for top, side in ((int(k), v) for plant in plants.values() for k, v in plant.get("rims", {}).items()):
+        if top in art and side in art:
+            rim(art[top], art[side])
+    for back, front in ((int(k), v) for plant in plants.values() for k, v in plant.get("mirrors", {}).items()):
+        if back in art and front in art:
+            art[back] = art[front][:, ::-1].copy()
     kept |= {which for group in chosen.get("old_textures", {}).values() for which in group}
     for which in kept & set(art):
         del art[which]
     if chosen.get("whole"):
-        print(f"{name}: new in part only, so kept old:", whole_objects(psx, meshes, art))
+        print(f"{name}: new in part only, so kept old:", whole_objects(psx, meshes, art, apart))
     print(f"{name}: {len(art)} object textures the remaster's, {len(set(same) & set(art))} of them as in the rooms: {sorted(art)}")
     print(f"{name}: kept {sorted(kept | set(found) - set(art))}; light x", {k: np.round(v, 2).tolist() for k, v in gain.items()})
-    np.savez_compressed(out, **{str(i): a.astype(np.float32) for i, a in art.items()})
+    stay = saturn_textures(lvl, apart)
+    print(f"{name}: old apart, the Saturn's object textures {stay}")
+    np.savez_compressed(out, **{str(i): a.astype(np.float32) for i, a in art.items()}, **({"stay": np.array(stay)} if stay else {}))
 
 
 if __name__ == "__main__":
