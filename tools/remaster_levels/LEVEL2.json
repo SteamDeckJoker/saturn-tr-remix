@@ -1,0 +1,18 @@
+{
+ "about": "City of Vilcabamba. Andreas' rule: an object of several textures is all old or all new.",
+ "other_pictures": [158, 159, 160, 161],
+ "old_pictures": {
+  "the carved faces lose their headdress, with the frieze round them": [188, 189, 190]
+ },
+ "match": true,
+ "whole": true,
+ "items": {"35": "FALLING_BLOCK", "36": "PENDULUM", "39": "DARTS", "40": "DART_EMITTER", "48": "MOVABLE_BLOCK", "55":
+  "SWITCH_TYPE1", "56": "SWITCH_TYPE2_2", "57": "DOOR_3", "58": "DOOR_2", "59": "DOOR_27", "60": "DOOR_30", "61":
+  "DOOR_1", "62": "DOOR_1R", "65": "TRAPDOOR_2_7A", "118": "PUZZLE_HOLE1_2", "122": "PUZZLE_DONE1_2", "137":
+  "KEY_HOLE1_2"},
+ "statics": {"6": 150, "8": 150, "10": 150, "11": 150, "12": 150, "14": 150, "15": 150, "30": 150, "31": 150, "33":
+  150},
+ "walls": [65, 81, 106, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144,
+  145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171,
+  172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194]
+}

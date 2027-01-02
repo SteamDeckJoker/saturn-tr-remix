@@ -9,6 +9,7 @@ the faces on the same corners (ps1art.faces_there); all lie the same way round. 
 linear light, and one change of brightness a channel, the same for the whole level so that seams stay closed, brings
 the pictures to the PlayStation's. The file holds game data: it stays out of the repository.
 """
+import collections
 import json
 import os
 import struct
@@ -33,8 +34,10 @@ EDGE = (23, 25)     # of 31: the snow right beside a print, and off its corners 
 def choices(name):
     """What was chosen for a level, LEVELS/<name>.json, {} without one: here "paw_prints", the pictures of prints in
     the snow (next to invisible at the Saturn's size, so they are the plain "snow" with the PlayStation's prints on
-    it, printed()), and "old_pictures", {why: the pictures that stay the PlayStation's}; the rest is
-    tools/remaster_objects.py's. A thing of several textures is all old or all new."""
+    it, printed()), "old_pictures", {why: the pictures that stay the PlayStation's}, and "other_pictures", those the remaster
+    uses for something else now (water, a waterfall or a window's view is made anew there), which stay so too and don't
+    count for the brightness; "match", true or a list of pictures: each of these gets a change of colour of its own, to the
+    mean of the PlayStation's picture, so that it stands beside an old one as the old pictures did (matched()); the rest is tools/remaster_objects.py's. A thing of several textures is all old or all new."""
     path = os.path.join(LEVELS, name + ".json")
     if not os.path.exists(path):
         return {}
@@ -105,11 +108,35 @@ def gamma(a):
     return np.where(a <= .0031308, a * 12.92, 1.055 * np.maximum(a, 1e-9) ** (1 / 2.4) - .055)
 
 
-def reduced(path, size=64):
+def light(path):
     from PIL import Image
-    a = linear(np.asarray(Image.open(path).convert("RGB")).astype(np.float64) / 255)
-    n = a.shape[0] // size
-    return gamma(a.reshape(size, n, size, n, 3).mean(axis=(1, 3))) * 31
+    return linear(np.asarray(Image.open(path).convert("RGB")).astype(np.float64) / 255)
+
+
+def cut(a, x0, y0, x1, y1, w, h):
+    """The part of a picture (linear light) at x0 .. x1, y0 .. y1 of 64, in w x h texels (the Saturn has some textures
+    wider than the PC's: those stretched)."""
+    n = a.shape[0] // 64
+    a = a[y0 * n:y1 * n, x0 * n:x1 * n]
+    down, across = a.shape[0] // h, a.shape[1] // w
+    return gamma(a.reshape(h, down, w, across, 3).mean(axis=(1, 3))) * 31
+
+
+MATCH = (.7, 1.45)      # as far as a picture's own change of colour goes, each channel
+
+
+def matched(means):
+    """{picture: its channels' change} from {picture: [(faces, mean colour, the PlayStation's)]}: one for all its parts."""
+    out = {}
+    for number, parts in means.items():
+        faces = sum(n for n, _, _ in parts)
+        ours, theirs = (sum(part[0] * part[k] for part in parts) / faces for k in (1, 2))
+        out[number] = np.clip(theirs / np.maximum(ours, .5), *MATCH)
+    return out
+
+
+def reduced(path):
+    return cut(light(path), 0, 0, 64, 64, 64, 64)
 
 
 def snow_fitted(snow):
@@ -142,17 +169,24 @@ def main():
     chosen = choices(name)
     snow_number, paw_prints = chosen.get("snow"), set(chosen.get("paw_prints", []))
     stay = {n for group in chosen.get("old_pictures", {}).values() for n in group}
+    other = set(chosen.get("other_pictures", []))
+    means, number_of = collections.defaultdict(list), {}
     ps1 = ps1art.faces_there(lvl, psx)
     for i, which in sorted(ps1art.faces_there(lvl, pc).items()):
         which = which.most_common(1)[0][0]
         number, t = numbers[which], lvl.room_textures[i]
         x0, y0, x1, y1 = ps1art.rect(pc.object_textures[which])
-        if number is None or (x1 - x0, y1 - y0) != (t["w"] * 2, t["h"] * 2) or i not in ps1:
+        w, h = t["w"] * 2, t["h"] * 2
+        if number in other:
+            old.append(i)
+            continue
+        if number is None or (x1 - x0) * 8 % w or h != y1 - y0 or i not in ps1:
             print(f"{name}: room texture {i} keeps its own")
             continue
         if number not in tiles:
-            tiles[number] = reduced(os.path.join(folder, "TEX", f"{number}.DDS"))
-        art[i] = tiles[number][y0 & 63:(y0 & 63) + y1 - y0, x0 & 63:(x0 & 63) + x1 - x0]
+            tiles[number] = light(os.path.join(folder, "TEX", f"{number}.DDS"))
+        left, top = x0 & 63, y0 & 63
+        art[i] = cut(tiles[number], left, top, left + x1 - x0, top + y1 - y0, w, h)
         was = psx.object_textures[ps1[i].most_common(1)[0][0]]
         px0, py0, px1, py1 = ps1art.rect(was)
         rows = np.frombuffer(psx.tiles[was["tile"]], dtype=np.uint8).reshape(256, 128)[py0:py1]
@@ -163,18 +197,22 @@ def main():
         faces = sum(ps1[i].values())
         ours.append((faces, art[i].reshape(-1, 3).mean(axis=0)))
         theirs.append((faces, was.reshape(-1, 3).mean(axis=0)))
+        number_of[i] = number
+        means[number].append((faces * w * h, ours[-1][1], theirs[-1][1]))
         if number in stay:      # (it counts for the gain all the same)
             old.append(i)
     mean = [sum(n * m for n, m in side) / sum(n for n, _ in side) for side in (ours, theirs)]
     gain = mean[1] / mean[0]
-    art = {i: np.clip(a * gain, 0, 31) for i, a in art.items()}
+    match, own = chosen.get("match", []), matched(means)
+    gains = {n: own[n] if match is True or n in match else gain for n in own}
+    art = {i: np.clip(a * gains[number_of[i]], 0, 31) for i, a in art.items()}
     if prints:
         snow = snow_fitted(np.clip(reduced(os.path.join(folder, "TEX", f"{snow_number}.DDS")) * gain, 0, 31))
     for i, (number, y, x, was) in prints.items():
         part = snow[y:y + was.shape[0], x:x + was.shape[1]]
         art[i] = part if number == snow_number else printed(part, was)
     for i in old:
-        del art[i]
+        art.pop(i, None)
     print(f"{name}: room textures kept old by choice: {sorted(old)}")
     print(f"{name}: {len(art)} of {len(lvl.room_textures)} room textures, {len(tiles)} pictures; channels x {gain.round(3)}")
     np.savez_compressed(out, **{str(i): a.astype(np.float32) for i, a in art.items()})

@@ -1,0 +1,8 @@
+{
+ "about": "The scene after the Tomb of Qualopec. Andreas' rule: an object of several textures is all old or all new.",
+ "other_pictures": [202, 203, 204, 205, 223],
+ "match": true,
+ "whole": true,
+ "items": {},
+ "walls": [65, 132, 135, 195, 196, 197, 198, 199, 200, 201, 206, 207, 218, 220, 221, 233, 234, 235]
+}

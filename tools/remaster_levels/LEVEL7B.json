@@ -1,0 +1,18 @@
+{
+ "about": "Tomb of Tihocan. Andreas' rule: an object of several textures is all old or all new.",
+ "other_pictures": [158, 159, 160, 161],
+ "old_pictures": {
+  "see-through windows, fences and grates: the bars wash out": [400],
+  "papyrus: the writing and figures wash out": [436, 437, 438]
+ },
+ "match": true,
+ "whole": true,
+ "items": {"35": "FALLING_BLOCK_7B", "36": "PENDULUM", "37": "SPIKES", "38": "ROLLING_BALL_4_7B", "39": "DARTS_7B",
+  "40": "DART_EMITTER_7B", "42": "TEETH_TRAP_7B", "48": "MOVABLE_BLOCK_7A_7B", "55": "SWITCH_TYPE1_4_7A_7B", "56":
+  "SWITCH_TYPE2_7A_7B", "57": "DOOR_14", "58": "DOOR_21", "59": "DOOR_28", "60": "DOOR_9", "61": "DOOR_36", "137":
+  "KEY_HOLE1_7A_7B", "139": "KEY_HOLE3_7A_7B"},
+ "statics": {"33": 150, "36": 150, "37": 150, "38": 150, "39": 150},
+ "walls": [366, 368, 370, 371, 372, 373, 374, 375, 376, 377, 378, 379, 380, 381, 382, 383, 384, 385, 386, 387, 388, 389,
+  390, 391, 392, 393, 394, 395, 396, 397, 400, 401, 402, 408, 409, 412, 413, 414, 415, 416, 417, 418, 419, 420, 421,
+  422, 423, 424, 425, 426, 427, 428, 429, 430, 431, 432, 433, 434, 435, 436, 437, 438]
+}
