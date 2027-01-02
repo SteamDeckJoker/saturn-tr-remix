@@ -80,13 +80,13 @@ enum InvSlot {
 
 // Retail's control methods (S_UpdateInput 060374b4, its table at 0x060637fc):
 // what A, B, C, X, Y, Z, L and R do in each, and the Controls page's names.
-// Method 1 has L and R the other way round than retail (L walks, R rolls there):
-// walking is on R, as on the other consoles.
+// Method 1 isn't retail's (Y looks, L walks, R rolls there): L looks, Y rolls and
+// R walks, as on the other consoles.
 enum ControlAction { CTRL_JUMP, CTRL_ACTION, CTRL_DRAW, CTRL_STEP_LEFT, CTRL_LOOK, CTRL_STEP_RIGHT, CTRL_WALK, CTRL_ROLL };
 static const uint16 kControlKeys[8] = { IK_A, IK_B, IK_C, IK_X, IK_Y, IK_Z, IK_L, IK_R };
 static const uint16 kControlInputs[8] = { IN_JUMP, IN_ACTION, IN_WEAPON, IN_STEP_LEFT, IN_LOOK, IN_STEP_RIGHT, IN_WALK, IN_ROLL };
 static const uint8 kControlMethods[3][8] = {
-    { CTRL_JUMP, CTRL_ACTION, CTRL_DRAW, CTRL_STEP_LEFT, CTRL_LOOK, CTRL_STEP_RIGHT, CTRL_ROLL, CTRL_WALK },
+    { CTRL_JUMP, CTRL_ACTION, CTRL_DRAW, CTRL_STEP_LEFT, CTRL_ROLL, CTRL_STEP_RIGHT, CTRL_LOOK, CTRL_WALK },
     { CTRL_JUMP, CTRL_ACTION, CTRL_ROLL, CTRL_LOOK, CTRL_WALK, CTRL_DRAW, CTRL_STEP_LEFT, CTRL_STEP_RIGHT },
     { CTRL_ROLL, CTRL_ACTION, CTRL_JUMP, CTRL_DRAW, CTRL_WALK, CTRL_LOOK, CTRL_STEP_LEFT, CTRL_STEP_RIGHT }
 };
@@ -653,7 +653,7 @@ struct Inventory
 
     // Retail's level-skip code (06018bf8): the inventory's last eight new
     // inputs, the game's as the control method maps them; step right, look,
-    // step right, look, step left three times, START (Z Y Z Y X X X START with
+    // step right, look, step left three times, START (Z L Z L X X X START with
     // method 1) plays SFX 116, and the passport's Exit to Title then finishes
     // the level. Opening the inventory forgets it, so it's keyed in with the
     // passport open (START closes the ring).
@@ -2057,8 +2057,6 @@ struct Inventory
                 }
                 optionsHeight += 18;
                 OPTION(OPT_VALUE, STR_OPT_DETAIL_FPS, gShowFps);
-                optionsHeight += 18;
-                OPTION(OPT_VALUE, STR_REVERBERATION, gReverb);
                 optionsHeight += 18;
                 OPTION(OPT_VALUE, STR_REVERBERATION, gReverb);
                 optionsHeight += 18;

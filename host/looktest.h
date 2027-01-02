@@ -399,7 +399,7 @@ static bool lookTest(int32 tick)
                 {
                     for (int32 i = 1; i <= ticks; i++)
                     {
-                        hostTick(++tick, IK_Y | kLookWays[w].keys);
+                        hostTick(++tick, IK_L | kLookWays[w].keys);
                         if (!last || i == ticks) {
                             lookTell(spot, kLookWays[w].name, i);
                         }
