@@ -1,0 +1,293 @@
+"""The object textures of Tomb Raider I-III Remastered brought to the Saturn's, for a test of their looks in Caves
+(LEVEL1): pack_level.py draws the Remix looks' objects with them where REMASTER_OBJECTS names the file made here.
+
+    python -I tools/remaster_objects.py "STEAM FOLDER/1" PSXDATA ROOMS.npz SATURN_DATA OUT.npz
+
+ROOMS.npz is tools/remaster.py's. The remaster's objects are models of their own with pictures of their own, so no
+texture there answers one here. Each face of the original object is a window instead: every one of its texels looks
+along the face's normal at the remaster's model in the same place and takes the colour it meets. Doors, switches and
+the like are in ITEM/<NAME>.TRM, in the original mesh's space; fences, icicles, frames and bridges are part of the
+rooms in DATA/<LEVEL>.TRG. A texture with holes takes its outline from the remaster's model too.
+What is the same picture as a room's on the PlayStation (the falling floor, a door) stays the same as the room's.
+The vines are leaves in the round there, far apart when seen as a flat card: they keep the PlayStation's outline and
+shade and take the remaster's leaves. Left as they are: whatever the remaster has no counterpart for, Lara, the
+creatures (their models' pictures only half meet the originals' faces) and the pickups.
+The file holds game data: it stays out of the repository.
+"""
+import collections
+import multiprocessing
+import os
+import struct
+import sys
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ps1art  # noqa: E402
+import texart  # noqa: E402
+import trpsx  # noqa: E402
+import trsat  # noqa: E402
+
+LEVEL = "LEVEL1"
+ITEMS = {57: "DOOR_1", 58: "DOOR_1R", 59: "DOOR_26", 60: "DOOR_2", 55: "SWITCH_TYPE1", 40: "DART_EMITTER"}
+STATICS = {10: 260, 39: 90, 43: 260}        # static mesh: how far off its faces the remaster's may lie (units)
+BRIDGES = {68: 60}
+VINES, LEAVES = (1071, 1072, 1073, 1074), 91        # the vines' object textures, the picture of a wall of leaves
+WALLS = set(range(64, 126)) | {830, 861, 864, 865, 866}     # pictures of walls and floors: not part of an object
+SAMPLES = 2         # a texel's, each way
+
+
+class Rooms:
+    """A TRG file's rooms: triangles of (room's x, level's y, room's z), texture coordinates and pictures."""
+    def __init__(self, path):
+        with open(path, "rb") as f:
+            b = f.read()
+        words = np.frombuffer(b[:0x40000], "<u4")
+        at = next(i for i in range(128, len(words) - 20) if self.record(b, i * 4, 0) and 1 < words[i - 1] < 400) * 4
+        self.rooms, last = [], 0
+        for _ in range(struct.unpack_from("<I", b, at - 4)[0]):
+            while not self.record(b, at, last):
+                at += 4
+            first, count = last, struct.unpack_from("<I", b, at)[0]
+            at += 4 + 44 * count
+            last = sum(struct.unpack_from("<2I", b, at - 8))
+            self.rooms.append((first, last))
+        while True:         # the picture numbers: the list after which the indices and vertices end the file
+            count = struct.unpack_from("<I", b, at)[0]
+            after = (at + 4 + 2 * count + 3) & ~3
+            if 0 < count < 1000 and after + 8 < len(b):
+                indices, vertices = struct.unpack_from("<2I", b, after)
+                if indices == last and after + 8 + 4 * indices + 20 * vertices == len(b):
+                    break
+            at += 4
+        self.pictures = np.array(struct.unpack_from(f"<{count}H", b, at + 4))
+        self.index = np.frombuffer(b, "<u4", indices, after + 8).astype(int)
+        v = np.frombuffer(b, np.uint8, offset=len(b) - 20 * vertices).reshape(-1, 20)
+        self.xyz = v[:, :6].copy().view("<i2").astype(float)
+        self.picture, self.uv = v[:, 11].astype(int) - 1, v[:, [15, 19]] / 255
+
+    @staticmethod
+    def record(b, at, last):
+        """Whether a room's list of index ranges is here, going on from index last."""
+        count, kind = struct.unpack_from("<2I", b, at)
+        a = struct.unpack_from("<6I", b, at + 24)
+        if not (0 < count < 16 and kind < 8 and a[0] == last and a[2] == a[0] + a[1] and a[4] == a[2] + a[3]
+                and a[4] + a[5] >= max(last, 1)):
+            return False
+        # the first one is searched for: a closer look
+        return last > 0 or a[4] < 200000 and all(f == 0 or 1e-3 < f < 100 for f in struct.unpack_from("<4f", b, at + 8))
+
+    def around(self, room, place, turn):
+        """Room's triangles as a mesh standing at place, turned by turn, has them."""
+        first, last = self.rooms[room.index]
+        i = self.index[first:last]
+        x = self.xyz[i] + [room.x, 0, room.z] - place
+        c, s = np.cos(turn), np.sin(turn)
+        x = np.stack([x[:, 0] * c - x[:, 2] * s, x[:, 1], x[:, 0] * s + x[:, 2] * c], axis=1)
+        picture = self.pictures[np.clip(self.picture[i].reshape(-1, 3)[:, 0], 0, len(self.pictures) - 1)]
+        return x.reshape(-1, 3, 3), self.uv[i].reshape(-1, 3, 2), picture
+
+
+def item_triangles(path):
+    """A TRM file's triangles, as Rooms.around gives them. Only one of an unjointed object's: no bones are read."""
+    with open(path, "rb") as f:
+        b = f.read()
+    at = 8 + 44 * struct.unpack_from("<I", b, 4)[0]
+    count = struct.unpack_from("<I", b, at)[0]
+    pictures = np.array(struct.unpack_from(f"<{count}H", b, at + 4))
+    for at in range((at + 4 + 2 * count + 3) & ~3, len(b) - 8, 4):
+        indices, vertices = struct.unpack_from("<2I", b, at)
+        if indices and vertices and indices % 3 == 0 and \
+                ((at + 8 + 2 * indices + 3) & ~3) + 24 * vertices == len(b):
+            break
+    else:
+        raise ValueError(f"{path}: no vertices found")
+    i = np.frombuffer(b, "<u2", indices, at + 8).astype(int).reshape(-1, 3)
+    v = np.frombuffer(b, np.uint8, offset=len(b) - 24 * vertices).reshape(-1, 24)
+    which = v[:, 15].astype(int)
+    return (v[:, :12].copy().view("<f4").astype(float)[i], (v[:, [19, 23]] / 255)[i],
+            pictures[np.clip(which[i[:, 0]] - which.min(), 0, count - 1)])
+
+
+_pictures = {}
+
+
+def picture(folder, number):
+    """A picture of the remaster's, h x w x 4, its colours linear light."""
+    if number not in _pictures:
+        from PIL import Image
+        a = np.asarray(Image.open(os.path.join(folder, "TEX", f"{number}.DDS")).convert("RGBA")) / np.float32(255)
+        c = a[..., :3]
+        light = np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
+        _pictures[number] = np.concatenate([light, a[..., 3:]], axis=2)
+    return _pictures[number]
+
+
+def gamma(a):
+    return np.where(a <= .0031308, a * 12.92, 1.055 * np.maximum(a, 1e-9) ** (1 / 2.4) - .055)
+
+
+def original(psx, which):
+    """The PlayStation's picture of an object texture, 0 .. 31, and where it is solid."""
+    t = psx.object_textures[which]
+    x0, y0, x1, y1 = ps1art.rect(t)
+    rows = np.frombuffer(psx.tiles[t["tile"]], dtype=np.uint8).reshape(256, 128)[y0:y1]
+    texels = np.stack([rows & 15, rows >> 4], axis=2).reshape(y1 - y0, 256)[:, x0:x1]
+    colours = np.array(psx.cluts[t["clut"]])
+    return texart.to_rgb(colours)[texels], colours[texels] != 0
+
+
+def seen(folder, psx, mesh, corners, which, triangles, deep, cut):
+    """A face's picture, h x w x 3 linear light, which texels meet the remaster's model, which the face covers."""
+    x0, y0, x1, y1 = ps1art.rect(psx.object_textures[which])
+    w, h = x1 - x0, y1 - y0
+    p = np.array([mesh.vertices[k] for k in corners], float)
+    uv = np.array(psx.object_textures[which]["uv"][:len(corners)], float)
+    if len(uv) == 4:
+        uv = uv[[0, 1, 3, 2]]       # a quad's go in rows
+    uv = (uv - [x0, y0]) * [w / max(w - 1, 1), h / max(h - 1, 1)]
+    sx, sy = np.meshgrid((np.arange(w * SAMPLES) + .5) / SAMPLES, (np.arange(h * SAMPLES) + .5) / SAMPLES)
+    at = np.stack([sx.ravel(), sy.ravel()], axis=1)
+    place = np.full((len(at), 3), np.nan)
+    for a, b, c in [(0, 1, 2), (0, 2, 3)][:len(p) - 2]:
+        sides = np.array([uv[b] - uv[a], uv[c] - uv[a]]).T
+        if abs(np.linalg.det(sides)) < 1e-6:
+            continue
+        k = np.linalg.solve(sides, (at - uv[a]).T).T
+        inside = (k > -.02).all(axis=1) & (k.sum(axis=1) < 1.02) & np.isnan(place[:, 0])
+        place[inside] = p[a] + k[inside, :1] * (p[b] - p[a]) + k[inside, 1:] * (p[c] - p[a])
+    live = ~np.isnan(place[:, 0])
+    n = np.cross(p[1] - p[0], p[2] - p[0])
+    n /= np.linalg.norm(n) + 1e-9
+    x, t, pictures = triangles
+    near = ((x.max(axis=1) > p.min(axis=0) - deep) & (x.min(axis=1) < p.max(axis=0) + deep)).all(axis=1)
+    if cut:
+        near &= ~np.isin(pictures, list(WALLS))
+    x, t, pictures = x[near], t[near], pictures[near]
+    e1, e2 = x[:, 1] - x[:, 0], x[:, 2] - x[:, 0]
+    normal = np.cross(e1, e2)
+    slope = normal @ n
+    best, colour = np.full(len(at), np.inf), np.zeros((len(at), 3))
+    for j in np.nonzero(np.abs(slope) > (.05 if cut else .25) * (np.linalg.norm(normal, axis=1) + 1e-9))[0]:
+        off = (x[j, 0] - place) @ normal[j] / slope[j]
+        r = place + off[:, None] * n - x[j, 0]
+        u, v = np.cross(r, e2[j]) @ n / slope[j], np.cross(e1[j], r) @ n / slope[j]
+        hit = np.nonzero(live & (u > -.005) & (v > -.005) & (u + v < 1.005) & (np.abs(off) < np.minimum(deep, best)))[0]
+        if not len(hit):
+            continue
+        st = t[j, 0] + u[hit, None] * (t[j, 1] - t[j, 0]) + v[hit, None] * (t[j, 2] - t[j, 0])
+        a = picture(folder, pictures[j])
+        size = np.array([a.shape[1], a.shape[0]])
+        st = np.clip((st * size).astype(int), 0, size - 1)
+        c = a[st[:, 1], st[:, 0]]
+        if cut:
+            hit, c = hit[c[:, 3] > .5], c[c[:, 3] > .5]
+        best[hit], colour[hit] = np.abs(off[hit]), c[:, :3]
+    def texel(a):
+        return a.reshape((h, SAMPLES, w, SAMPLES) + a.shape[1:]).sum(axis=(1, 3))
+    met = np.isfinite(best)
+    return texel(colour) / np.maximum(texel(met), 1)[..., None], texel(met) * 2 >= SAMPLES ** 2, \
+        texel(live) * 2 >= SAMPLES ** 2
+
+
+def faces_of(job):
+    """Each face of one placed object: (object texture, label, how much of it is met, its size, picture, ...)."""
+    folder, psx, label, mesh, triangles, deep = job
+    out = []
+    for corners, which in mesh.quads + mesh.triangles:
+        if which < 256:
+            continue        # a plain colour
+        solid = original(psx, which)[1]
+        colour, met, live = seen(folder, psx, mesh, corners, which, triangles, deep, not solid.all())
+        p = np.array([mesh.vertices[k] for k in corners[:3]], float)
+        size = np.linalg.norm(np.cross(p[1] - p[0], p[2] - p[0]))
+        out.append((which, label, (met & live).sum() / max(live.sum(), 1), size, gamma(colour) * 31, met, live))
+    return out
+
+
+def like_rooms(lvl, psx, rooms, wanted):
+    """{object texture: the picture} of those that are a part of a room texture on the PlayStation."""
+    theirs = {i: original(psx, c.most_common(1)[0][0])[0] for i, c in ps1art.faces_there(lvl, psx).items()}
+    out = {}
+    for which in wanted:
+        a, solid = original(psx, which)
+        h, w = solid.shape
+        if not solid.all() or h * w < 256:
+            continue
+        for i, b in theirs.items():
+            for y in range(0, b.shape[0] - h + 1, 8):
+                for x in range(0, b.shape[1] - w + 1, 8):
+                    if str(i) in rooms and which not in out and np.abs(b[y:y + h, x:x + w] - a).mean() < .2:
+                        out[which] = rooms[str(i)][y:y + h, x:x + w]
+    return out
+
+
+def main():
+    folder, psx_dir, rooms_file, data_dir, out = sys.argv[1:6]
+    lvl, psx = trsat.load(data_dir, LEVEL), trpsx.load(psx_dir, LEVEL)
+    meshes, there = trpsx.meshes(psx), Rooms(os.path.join(folder, "DATA", LEVEL + ".TRG"))
+    models = {m["type"]: meshes[m["start"]] for m in psx.models}
+    jobs = []
+    for s in psx.static_meshes:
+        if s["id"] in STATICS:
+            places = [(r, m) for r in psx.rooms for m in r.static_meshes if m["mesh"] == s["id"]]
+            jobs += [(f"static {s['id']}", meshes[s["mesh"]],
+                      there.around(r, [m["x"], m["y"], m["z"]], m["rotation"] * np.pi / 32768), STATICS[s["id"]])
+                     for r, m in places[:3]]
+    jobs += [(name, models[kind], item_triangles(os.path.join(folder, "ITEM", name + ".TRM")), 90)
+             for kind, name in ITEMS.items() if kind in models]
+    for kind, deep in BRIDGES.items():
+        jobs += [(f"bridge {kind}", models[kind],
+                  there.around(psx.rooms[i["room"]], [i["x"], i["y"], i["z"]], i["rotation"] * np.pi / 32768), deep)
+                 for i in [i for i in psx.items if i["type"] == kind][1:2]]
+    found = collections.defaultdict(list)
+    with multiprocessing.Pool() as pool:
+        for faces in pool.imap(faces_of, [(folder, psx, *job) for job in jobs], 1):
+            for face in faces:
+                found[face[0]].append(face)
+    with np.load(rooms_file) as file:
+        everything = {f[1] for m in psx.models if m["type"] for mesh in meshes[m["start"]:m["start"] + m["count"]]
+                      for f in mesh.quads + mesh.triangles if f[1] >= 256}
+        same = like_rooms(lvl, psx, {n: file[n] for n in file.files}, sorted(everything | set(found)))
+    taken, by = {}, collections.defaultdict(list)
+    for which, faces in sorted(found.items()):
+        _, label, cover, _, rgb, met, live = max(faces, key=lambda f: (round(f[2] * 10), f[3]))
+        was, solid = original(psx, which)
+        cut = not solid.all()
+        if which in same or ((met & solid).sum() <= .25 * solid.sum() if cut else cover <= .6):
+            continue
+        taken[which] = rgb, met, live, cut, label
+        by[label].append((rgb[met], was[solid]))
+    art = {}
+    # one change of brightness an object, to the original's
+    gain = {label: float(np.clip(texart.lum(np.concatenate([b for _, b in parts])).mean()
+                                 / texart.lum(np.concatenate([a for a, _ in parts])).mean(), .6, 1.7))
+            for label, parts in by.items()}
+    for which, (rgb, met, live, cut, label) in taken.items():
+        was, solid = original(psx, which)
+        rgb = np.clip(rgb * gain[label], 0, 31)
+        if cut:
+            rgb, solid = np.where(met[..., None], rgb, was), np.where(live, met, solid)
+        else:
+            rgb = texart.filled(rgb, met)
+        art[which] = np.concatenate([rgb, solid[..., None]], axis=2)
+    for which, rgb in same.items():
+        art[which] = np.concatenate([rgb, np.ones(rgb.shape[:2] + (1,))], axis=2)
+    leaves = picture(folder, LEAVES)[..., :3]
+    n = leaves.shape[0] // 64
+    leaves = gamma(leaves.reshape(64, n, 64, n, 3).mean(axis=(1, 3)))
+    for which in VINES:
+        was, solid = original(psx, which)
+        h, w = solid.shape
+        light = texart.lum(texart.filled(was, solid))
+        shade = texart.gauss(light, 2.0)
+        rgb = leaves[np.arange(h) % 64][:, np.arange(w) % 64] * (shade / shade[solid].mean())[..., None] ** .8
+        rgb *= light[solid].mean() / texart.lum(rgb[solid]).mean()
+        art[which] = np.concatenate([np.clip(rgb, 0, 31), solid[..., None]], axis=2)
+    print(f"{LEVEL}: {len(art)} object textures the remaster's, {len(same)} of them as in the rooms: {sorted(art)}")
+    print(f"{LEVEL}: kept {sorted(set(found) - set(art))}; light x", {k: round(v, 2) for k, v in gain.items()})
+    np.savez_compressed(out, **{str(i): a.astype(np.float32) for i, a in art.items()})
+
+
+if __name__ == "__main__":
+    main()

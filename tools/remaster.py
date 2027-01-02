@@ -29,6 +29,7 @@ PAW_PRINTS = {75, 76, 77, 78, 79, 85}
 SNOW = 64           # the plain snow
 SNOW_COLOURS = 12   # of a picture's 16 what the snow takes, the same ones in all of these so that none is tinted
 PRINT_LIGHT = 22    # of 31: the PlayStation's texels darker than this are its prints, lighter ones its snow
+EDGE = (23, 25)     # of 31: the snow right beside a print, and off its corners (the snow: 27)
 
 
 class Phd:
@@ -115,7 +116,11 @@ def printed(snow, was):
     parts, n = ndimage.label(dark, np.ones((3, 3)))
     size = ndimage.sum(dark, parts, range(n + 1))
     near = ndimage.binary_dilation(dark & (size[parts] >= 4), np.ones((3, 3)), iterations=2)     # a print's toes stand apart
-    return np.where((dark & near)[..., None], was, snow)
+    dark &= near
+    # the snow pressed aside: a row of light grey round each print, fainter at its corners, so that none looks stamped on
+    out = np.where(ndimage.binary_dilation(dark, np.ones((3, 3)))[..., None], np.minimum(snow, EDGE[1]), snow)
+    out = np.where(ndimage.binary_dilation(dark)[..., None], np.minimum(snow, EDGE[0]), out)
+    return np.where(dark[..., None], was, out)
 
 
 def main():
