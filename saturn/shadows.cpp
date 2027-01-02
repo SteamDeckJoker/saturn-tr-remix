@@ -30,6 +30,7 @@ __attribute__((noinline, section(".lowcode.shadows"))) int32_t shadowsFreeSlots(
 }
 
 static uint8_t gBank;
+static int32_t gEndBefore;     // the last list's gFrameEnd
 
 namespace render {
 
@@ -113,9 +114,11 @@ SHADOW_CODE static int32_t shadowQuad(const uint32_t* w, int32_t slot, int32_t l
 
 SHADOW_CODE void shadowsMake()
 {
-    const int32_t count = gShadowFaceCount;
+    const int32_t count = gShadowFaceCount, drawing = gEndBefore;
     gShadowFaceCount = 0;
-    if (!gShadowsDarken || gShadowsOriginal || !count || gFrameEnd >= SHADOW_LAST)
+    gEndBefore = gFrameEnd;
+    // the banks free of this list's commands, and of the last one's, which VDP1 may be drawing
+    if (!gShadowsDarken || gShadowsOriginal || !count || gFrameEnd >= SHADOW_LAST || drawing >= SHADOW_LAST)
         return;
     gBank ^= 1;
     int32_t slot = SHADOW_LAST + gBank * BANK_CMDS, left = BANK_CMDS;
