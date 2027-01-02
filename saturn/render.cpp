@@ -788,6 +788,19 @@ void renderBolt(int32 x1, int32 y1, int32 z1, int32 x2, int32 y2, int32 z2, int3
     #undef CORNER
 }
 
+// A light shaft's quad (shafts.cpp): its gouraud table and how it is drawn in how, its corners on the frame
+void renderShaftQuad(uint32 how, int32 a, int32 b, int32 c, int32 d, int32 depth)
+{
+    if (render::CallRecord* r = call(render::CALL_QUAD, how))
+    {
+        r->args[0] = a;
+        r->args[1] = b;
+        r->args[2] = c;
+        r->args[3] = d;
+        r->args[5] = X_MIN(X_MAX(0, depth - 128) >> OT_SHIFT, OT_SIZE - 1);
+    }
+}
+
 // Darkens the frame under the rectangle (VDP1 halves it; shade is ignored).
 void renderFill(int32 x, int32 y, int32 width, int32 height, int32 shade, int32 z)
 {

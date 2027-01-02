@@ -3245,6 +3245,9 @@ void renderMesh(int32 mesh, int32 ambient, int32 range, bool onTop = false);   /
 void renderMeshSwap(int32 a, int32 b);          // two level meshes trade places for drawing
 void renderBolt(int32 x1, int32 y1, int32 z1, int32 x2, int32 y2, int32 z2, int32 width);  // view space
 void renderShadowCall(const ItemObj* item, int32 floor, int32 size);
+void renderShaftQuad(uint32 how, int32 a, int32 b, int32 c, int32 d, int32 depth);  // saturn/shafts.cpp's
+void shaftSeen(int32 room);
+void shaftFlush();
 void renderShadows();       // the shadows drawn as gShadowsOriginal has them, from the next frame
 void renderStatic(const RoomMesh* mesh, int32 rx, int32 ry, int32 rz, int32 room, int32 index);
 void renderRoomsFlipped();  // after flipMap, at levelCommit

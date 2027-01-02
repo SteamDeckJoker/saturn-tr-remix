@@ -350,6 +350,13 @@ _quadColour:
     cmp/pz  r2
     bf/s    3f
     extu.b  r8, r8
+    mov     r0, r9
+    shlr8   r9
+    shlr2   r9
+    shlr2   r9
+    shlr2   r9
+    tst     r9, r9
+    bf      .Lshaft
     tst     #1, r0
     bt/s    1f
     add     #4, r8              ! PMOD_GOURAUD
@@ -383,6 +390,31 @@ _quadColour:
     mov.l   .LquadBack, r9
     jmp     @r9
     mov.l   r0, @(4, r1)        ! w1
+    ! a light shaft's (shafts.cpp): its gouraud table's number in the low byte, + 0x100 half transparent, + 0x200 not in the mesh
+.Lshaft:
+    extu.b  r0, r9
+    shll2   r9
+    add     r9, r9
+    mov.l   .LshaftTables, r10
+    add     r10, r9
+    mov.l   @(8, r7), r10
+    mov.l   @r9+, r2
+    mov.l   r2, @r10
+    mov.l   @r9, r2
+    mov.l   r2, @(4, r10)
+    add     #4, r8              ! PMOD_GOURAUD
+    shlr8   r0
+    tst     #1, r0
+    bt      1f
+    add     #3, r8              ! PMOD_HALF
+1:  tst     #2, r0
+    bf      5b
+    mov     #1, r2              ! PMOD_MESH
+    shll8   r2
+    bra     5b
+    or      r2, r8
+    .align 2
+.LshaftTables: .long _gShaftTables + 0x20000000
 .Lgrey:     .short  0xBDEF
     .align 2
 .LquadBack: .long   .LquadCorners
