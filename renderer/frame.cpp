@@ -66,7 +66,7 @@ void frameClearLines(int32_t lines)
 #else
 #define EDGE_ONE EDGE_SLIVERS
 #endif
-LEVEL_START void frameInit(const FrameLevel &level)
+LEVEL_START_LOW void frameInit(const FrameLevel &level)
 {
     gLevel = level;
     gJoin = level.meshesByDepth ? facesJoinPairsByDepth : facesJoinPairs;
@@ -627,7 +627,7 @@ static void listShare()
 
 // Whether the slave makes draw i's faces too: those of a mesh as it stands. What the hints move is the master's, what is
 // sorted by more than the run of Lara's parts is, and all of a cutscene's, whose join sorts the master's list alone.
-static __attribute__((section(".slavefaces"), noinline)) bool slaveTakes(uint32_t i)
+static __attribute__((section(".slavefaces"), noinline, optimize("Os"))) bool slaveTakes(uint32_t i)
 {
     const DrawScene &d = drawsList().draws[i];
     if (!SLAVE_FACES || gJoin != facesJoinPairs)
@@ -643,18 +643,18 @@ static __attribute__((section(".slavefaces"), noinline)) bool slaveTakes(uint32_
 }
 
 // Whether so many commands fit in what the rooms left of their slots.
-static __attribute__((section(".slavefaces"), noinline)) bool slaveRoom(int32_t faces)
+static __attribute__((section(".slavefaces"), noinline, optimize("Os"))) bool slaveRoom(int32_t faces)
 {
     return gRoomList.cmd + faces * (sizeof(Command) / 4) <= gRoomList.end;
 }
 
-static __attribute__((section(".slavefaces"), noinline)) const FaceSet* slaveSet(const DrawScene &d)
+static __attribute__((section(".slavefaces"), noinline, optimize("Os"))) const FaceSet* slaveSet(const DrawScene &d)
 {
     const uint8_t* sets = gLevel.faceSets;
     return d.type == DRAW_SHADOW ? facesShadow() : (const FaceSet*)(sets + ((const uint32_t*)sets)[d.mesh]);
 }
 
-static __attribute__((section(".slavefaces"), noinline)) uint32_t slaveBack(uint32_t i)
+static __attribute__((section(".slavefaces"), noinline, optimize("Os"))) uint32_t slaveBack(uint32_t i)
 {
     return slaveSet(drawsList().draws[i])->back & ~FACE_NEAR_CUT;
 }
@@ -662,7 +662,7 @@ static __attribute__((section(".slavefaces"), noinline)) uint32_t slaveBack(uint
 // Draws' faces, just made into the rooms' list (c .. end), each before what its bucket had, put after it instead: they
 // then lie where the master's would, behind its draws before these and before the rooms. Each bucket's first
 // made links to what it had: its chain is taken off there and put on past the tail. No table of the slave's own for it.
-static __attribute__((section(".slavefaces"), noinline)) void slaveLink(Command* c, Command* const end)
+static __attribute__((section(".slavefaces"), noinline, optimize("Os"))) void slaveLink(Command* c, Command* const end)
 {
     uint8_t* const base = facesLinkBase(gFrameCmds);
     const uint32_t first = (uint8_t*)c - base + 2, high = uintptr_t(gHeads[0]) & ~0xFFFFu;
@@ -685,7 +685,7 @@ static __attribute__((section(".slavefaces"), noinline)) void slaveLink(Command*
 
 // The faces of count draws, from the last of them to the first, the slave's: as stagesTogether's loop makes them, in the
 // draws' order.
-static __attribute__((section(".slavefaces"), noinline)) void slaveFaces(const uint16_t* draws, int32_t count)
+static __attribute__((section(".slavefaces"), noinline, optimize("Os"))) void slaveFaces(const uint16_t* draws, int32_t count)
 {
     SlaveStages* shared = uncached(&gSlaveStages);
     CommandList &list = gRoomList;
@@ -727,7 +727,7 @@ static __attribute__((section(".slavefaces"), noinline)) void slaveFaces(const u
 
 // A cutscene's commands but its actors' have no place within their bucket for the join (facesJoinPairsByDepth): what
 // facesmesh.s LINK leaves there taken out.
-static __attribute__((section(".blockdraw"), noinline)) void placesAlone(Command* c, Command* end)
+static __attribute__((section(".blockdraw"), noinline, optimize("Os"))) void placesAlone(Command* c, Command* end)
 {
     for (; c < end; c++)
     {
