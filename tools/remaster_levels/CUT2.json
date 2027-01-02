@@ -7,8 +7,10 @@
  "match_objects": true,
  "whole": true,
  "items": {},
+ "statics": {"33": 200},
+ "whole_sides": true,
  "walls": [392, 412, 413, 418, 423, 432, 433, 434, 435, 436, 437, 438],
  "old_objects": {
-  "other models there (plants, bones, statues, furniture), of which the old faces show shreds": ["static 33", "static 36", "static 38"]
+  "other models there (plants, bones, statues, furniture), of which the old faces show shreds": ["static 36", "static 38"]
  }
 }

@@ -12,9 +12,11 @@
  "match_objects": true,
  "whole": true,
  "items": {},
+ "statics": {"10": 200, "33": 200},
+ "whole_sides": true,
  "walls": [14, 15, 16, 17, 18, 19, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 40, 41, 42, 43, 44,
   45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 57, 58, 63],
  "old_objects": {
-  "the furniture, not tried": ["static 0", "static 1", "static 2", "static 3", "static 4", "static 10", "static 11", "static 12", "static 13", "static 14", "static 15", "static 16", "static 17", "static 18", "static 19", "static 30", "static 31", "static 32", "static 33", "static 34", "static 35"]
+  "other models there, or parts of the old one are lost (plants share their pot with one that turns grey)": ["static 0", "static 3", "static 4", "static 11", "static 12", "static 13", "static 14", "static 15", "static 16", "static 17", "static 18", "static 19", "static 30", "static 31", "static 32", "static 34", "static 35"]
  }
 }
