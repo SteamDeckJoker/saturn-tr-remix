@@ -748,7 +748,13 @@ struct Door : Object
             }
         }
 
+#ifdef __SATURN__
+        const uint32 was = animIndex << 16 | state << 8 | goalState;
         animProcess();
+        gDoorsMoved |= was != uint32(animIndex << 16 | state << 8 | goalState) || state != goalState;
+#else
+        animProcess();
+#endif
     }
 
     // retail's DoorCollision (0600ecc0): Lara pushed out of the panel,
@@ -905,7 +911,13 @@ struct TrapDoor : Object
             }
         }
 
+#ifdef __SATURN__
+        const uint32 was = animIndex << 16 | state << 8 | goalState;
         animProcess();
+        gDoorsMoved |= was != uint32(animIndex << 16 | state << 8 | goalState) || state != goalState;
+#else
+        animProcess();
+#endif
     }
 };
 
