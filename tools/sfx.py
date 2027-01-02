@@ -25,7 +25,9 @@ Pyramid's sounds leave too little room for that: there the sounds of
 TIGHT_HALF are at half the rate, the power-up, the smoothest, is 16-bit, and
 most of the others are coded again with filter 0 alone (encode), a third of
 the work, but for a noise that a smooth sound doesn't hide (audible): those
-it would be heard in keep their own blocks.
+it would be heard in keep their own blocks. With the room reverb's 16 KB of
+sound RAM gone (saturn/sound.h SOUND_REVERB_ADDR) even that is too much there,
+and five sounds with next to no treble (SMALL) are ADPCM at half the rate.
 
 The original's aliases (ALIASES) give a sound's variant another's sample
 when the level has both sounds, its own being a placeholder: only where the
@@ -38,8 +40,6 @@ import re
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-SOUND_RAM_SIZE = 0x80000
 
 ADPCM_FILTERS = [(0, 0), (60, 0), (115, -52), (98, -55), (122, -60)]
 ADPCM_BLOCK = 16            # bytes, 28 samples
@@ -62,12 +62,15 @@ LOAD = {10: 312.7, 8: 130.9, 37: 66.7, 59: 46.5, 149: 45.4, 60: 40.5, 44: 34.4, 
         36: 1.2, 123: 1.2, 98: 1.1, 90: 1.1, 144: 1.1, 163: 1.1, 171: 1.1, 161: 0.9, 71: 0.9, 88: 0.9, 132: 0.8,
         80: 0.8, 101: 0.7, 29: 0.7, 3: 0.6, 34: 0.6, 64: 0.6, 66: 0.6, 84: 0.5, 28: 0.5, 81: 8}
 HALF = frozenset((70, 136, 147, 148))    # nothing over 2.7 kHz to lose: the rolling rocks, the steps, the lava
+SND_UNDERWATER = 60         # openlara common.h
 TIGHT = 0.1                 # the share of a level's LOAD that finds no room, past which it is coded again
 TIGHT_HALF = HALF | {104, 149}   # there: the explosion and the lava's fountains too
+# Where even those leave too little: the sound under water and four low rumbles, at half the rate in half the blocks
+# (adpcm_half), with 30 dB and more less over 2.7 kHz than under it
+SMALL = frozenset((SND_UNDERWATER, 63, 64, 65, 163))
 AUDIBLE = 5.0               # dB (audible): past it an 8-bit sample's noise is worth 16 bits
 AUDIBLE_CODED = 10.0        # dB: past it a coded sample's is worth the PlayStation's own blocks
 SND_POWER_UP = 155          # openlara common.h
-SND_UNDERWATER = 60         # openlara common.h
 
 # The original's lists (0MAIN 0606324a, 06063246): the sounds whose variant 0
 # it plays at 2971.6 Hz (made at 2500 Hz), and at 11025 Hz.
@@ -189,14 +192,48 @@ def pcm8_decode(data, atten):
     return np.frombuffer(data, np.int8) * 256.0 * 10 ** (-atten * 0.375 / 20)
 
 
-def pcm8_half(data, atten_max):
-    """pcm8 of the data at half its rate, raised where the SCSP, drawing
-    straight lines between samples, softens it more than at the whole rate."""
-    x = adpcm_decode(data)
-    n = len(x) // 2
+def halved(x, n):
+    """The samples x as n, about half as many, raised where the SCSP, drawing
+    straight lines between samples, softens them more than at the whole rate."""
     turns = np.arange(n // 2 + 1) / len(x)      # of a cycle a sample
     raised = (np.sinc(turns) / np.sinc(2 * turns)) ** 2
-    return raise8(np.fft.irfft(np.fft.rfft(x)[:n // 2 + 1] * raised, n) / 2, atten_max)
+    return np.fft.irfft(np.fft.rfft(x)[:n // 2 + 1] * raised, n) * n / len(x)
+
+
+def pcm8_half(data, atten_max):
+    """pcm8 of the data at half its rate."""
+    x = adpcm_decode(data)
+    return raise8(halved(x, len(x) // 2), atten_max)
+
+
+def adpcm_half(data):
+    """ADPCM data at half its rate, in half the blocks (an odd one's half more
+    is a change of pitch too small to hear): each block with the filter and
+    shift whose samples, decoded as the sound CPU will, have the least error.
+    The first has filter 0, as a loop comes to it from its last."""
+    x = adpcm_decode(data)
+    blocks = -(-len(x) // 56)
+    x = halved(x, blocks * 28).reshape(-1, 28)
+    f0, f1, shift = (v.ravel() for v in np.meshgrid(range(5), [0], range(13), indexing="ij"))
+    filters = f0
+    f0, f1 = np.array(ADPCM_FILTERS)[filters].T
+    step = 1 << (12 - shift)
+    out, old, older = np.zeros((blocks, ADPCM_BLOCK), np.uint8), 0, 0
+    for b, want in enumerate(x):
+        s1, s2 = np.full(len(filters), old), np.full(len(filters), older)
+        error, nibbles = np.where((b == 0) & (filters > 0), np.inf, 0.0), []
+        for w in want:
+            guess = (s1 * f0 + s2 * f1 + 32) >> 6
+            n = np.clip(np.rint((w - guess) / step), -8, 7).astype(int)
+            s1, s2 = np.clip(guess + n * step, -32768, 32767), s1
+            error += (s1 - w) ** 2
+            nibbles.append(n & 15)
+        k = int(error.argmin())
+        old, older = int(s1[k]), int(s2[k])
+        n = np.array(nibbles)[:, k]
+        out[b, 0] = filters[k] << 4 | shift[k]
+        out[b, 2:] = n[0::2] | n[1::2] << 4
+    return out.tobytes()
 
 
 def pcm16(data):
@@ -209,7 +246,7 @@ class Sfx:
 
     def __init__(self, lvl, ps1):
         self.defs = sound_defines()
-        self.budget = SOUND_RAM_SIZE - self.defs["SOUND_SAMPLES_ADDR"]
+        self.budget = self.defs["SOUND_REVERB_ADDR"] - self.defs["SOUND_SAMPLES_ADDR"]
         self.saturn = [lvl.samples[i] for i in range(len(lvl.samples))]
         self.ids = sample_ids(lvl.sound_map, lvl.sound_infos)
         self.aliases = self.find_aliases(lvl)
@@ -272,6 +309,10 @@ class Sfx:
                                               atten << d["SOUND_ATTEN_SHIFT"] |
                                               d["SOUND_RATE_FAST" if form == 8 else "SOUND_RATE_HALF"]
                                               << d["SOUND_RATE_SHIFT"]), 0
+            if form == "small":
+                data = adpcm_half(self.adpcm(j))
+                return data, ("ps1", j), (d["SOUND_FORMAT_ADPCM"] << d["SOUND_FORMAT_SHIFT"] |
+                                          d["SOUND_RATE_HALF"] << d["SOUND_RATE_SHIFT"]), decode_cycles(data) // 2
             data = encode(self.adpcm(j)) if form == "coded" else self.adpcm(j)
             return data, ("ps1", j), (d["SOUND_FORMAT_ADPCM"] << d["SOUND_FORMAT_SHIFT"] |
                                       d["SOUND_RATE_FAST"] << d["SOUND_RATE_SHIFT"]), decode_cycles(data)
@@ -282,7 +323,7 @@ class Sfx:
     def layout(self, forms):
         """(file data, offsets table), each PlayStation sample in its form: 8
         or 16 (PCM of so many bits), "half" (8-bit PCM at half the rate),
-        "coded" (encode) or, not in forms, its own blocks."""
+        "small" (ADPCM at half the rate), "coded" (encode) or, not in forms, its own blocks."""
         data, entries, placed = bytearray(), [], {}
         self.counts = {"ps1": 0, "decoded": 0, "saturn": 0, "none": 0}
         for i in range(len(self.saturn)):
@@ -317,6 +358,8 @@ class Sfx:
         def extra(j, form):
             """The bytes sample j takes more in the form than in the one it has."""
             def stored(form):
+                if form == "small":
+                    return -(-len(x[j]) // 56) * ADPCM_BLOCK
                 bits = {8: 8, 16: 16, "half": 4}.get(form)
                 return (len(x[j]) * bits // 8 if bits else len(self.adpcm(j))) + 3 & ~3
             return stored(form) - stored(forms.get(j, 0))
@@ -340,8 +383,13 @@ class Sfx:
         if left > TIGHT * sum(load.values()):
             forms, room = {}, all_room
             hiss = {j: audible(x[j], adpcm_decode(encode(self.adpcm(j)))) for j in load}
+            if room < 0:
+                for j in played:
+                    if sounds[j] <= SMALL:
+                        room -= extra(j, "small")
+                        forms[j] = "small"
             for j in load:
-                if sounds[j] <= TIGHT_HALF:
+                if j not in forms and sounds[j] <= TIGHT_HALF:
                     place(j, "half")
             for j in sorted(by_load(wide), key=lambda j: sounds[j] != {SND_POWER_UP}):
                 if j not in forms and not place(j, wide(j) if sounds[j] == {SND_POWER_UP} else 8) and hiss[j] <= AUDIBLE_CODED:

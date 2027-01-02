@@ -38,6 +38,7 @@
     .equ    KYONB,      0x0800
     .equ    LPCTL_LOOP, 0x0020
     .equ    PCM8B,      0x0010
+    .equ    REVERB_SEND, 4          | IMXL, to MIXS 0 (tools/reverb.py SEND_LEVEL)
 
 | shared with sound.cpp (SOUND_DRIVER_*)
     .equ    Q_HEAD,     0x0A00      | word, the SH-2's
@@ -307,7 +308,7 @@ play:
     clr.w   14(%a1)                 | no modulation
     move.w  C_PITCH(%a0),16(%a1)
     clr.w   18(%a1)                 | no LFO
-    clr.w   20(%a1)
+    move.w  #REVERB_SEND,20(%a1)    | to the room reverb, after its level and before its pan
     bsr     level
 
     move.b  C_FLAGS(%a0),%d1

@@ -27,6 +27,10 @@ EWRAM_DATA uint8 gResolutionTall = START_TALL;
 #define START_WIDE 0        // a 4:3 screen's view; a test's build may start at 16:9 (1)
 #endif
 EWRAM_DATA uint8 gWidescreen = START_WIDE;
+#ifndef START_REVERB
+#define START_REVERB 1      // a test's build may start without (0)
+#endif
+EWRAM_DATA uint8 gReverb = START_REVERB;
 EWRAM_DATA uint8 gGraphicsChanged;
 EWRAM_DATA SaveFile gSaveFile;
 
