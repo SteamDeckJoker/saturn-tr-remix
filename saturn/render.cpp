@@ -1656,8 +1656,8 @@ static DoorCut gDoorCuts[MAX_DOOR_CUTS];
 static int32 gDoorCutCount;
 static uint32 gDoorRooms[(MAX_ROOMS + 31) / 32]; // the rooms with a way left out, a bit each
 
-// The walk's own (renderer/rooms.h roomsFillMore): what shows past a door's leaf and through the slits in its picture
-// is black, painted behind everything where the portal lies on the frame, as a frame keeps what was there before.
+// The walk's own (renderer/rooms.h roomsFillMore): what shows past a door's leaf is black,
+// painted behind everything where the portal lies on the frame, as a frame keeps what was there before.
 DOOR_CODE static void doorsFill(render::RoomsContext* ctx)
 {
     const int32_t* m = ctx->view;

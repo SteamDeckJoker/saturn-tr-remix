@@ -8,8 +8,9 @@
 #
 # A door of two leaves names both items (35+36): both have to be shut.
 #
-# Left out: gates, grates and doors with slits or holes one can see through, doors lower than their opening where that shows, and doors that would
-# go from the picture with their own room (tools/pack_level.py doors_reach_out).
+# Left out: gates, grates and doors with slits or holes one can see through (black behind them shows, and they save
+# little), doors lower than their opening where that shows, and doors that would go from the picture with their own
+# room (tools/pack_level.py doors_reach_out).
 #
 # level      item room portal
 LVL_TR1_1          9    9    1    # to room 10, DOOR_4
