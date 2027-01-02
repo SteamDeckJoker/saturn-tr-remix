@@ -96,6 +96,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import braid  # noqa: E402
+import creatureart  # noqa: E402
 import crystalart  # noqa: E402
 import diet  # noqa: E402
 import facepack  # noqa: E402
@@ -2880,6 +2881,8 @@ class Packer:
         else:
             if tex >= len(lvl.object_textures):
                 raise ValueError(f"mesh {mesh_index}: texture {tex} out of range")
+            if lvl.object_textures[tex].get("flip"):
+                attr ^= TEX_ATTR_FLIP_H
             if tex in self.no_fast:
                 attr |= TEX_ATTR_NO_FAST
             index = self.textures.object(tex, variant, attr)
@@ -4337,6 +4340,9 @@ def main():
     if ps1_art or BASE_LIGHT is not None:
         ps1_objects(lvl, ps1_art)
     ps1_flat = ps1art.flat_colours(ps1_art) if ps1_art else None
+    if os.environ.get("REMASTER_CREATURES"):
+        creatureart.skinned(lvl, os.environ["REMASTER_CREATURES"], lambda c: ps1art.lit(c, BASE_LIGHT),
+                          int(os.environ.get("CREATURES_EXTRA", "0")))
     braid.add(lvl, lambda c: flat_colour(c, ps1_flat))
     packer = Packer(lvl, sounds, os.environ.get("OBJECT_ART") == "1", ps1_art)
     data = packer.crystal_rings(packer.pack())
