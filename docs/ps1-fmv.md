@@ -843,12 +843,14 @@ steps down a setting.
 codebook entry only where the error it saves is worth its 6 bytes, and settles each block's way (kept, V1, V4), the codebooks
 and the strip count together. The source is the same as `fmvpack.py`'s: the PlayStation's frames, flicker averaged out.
 
-All ten videos at LAMBDA 1.5 (PYRAMID 1), coarser settings where the drive's plan asks for it, the sound as it was:
-79,784 -> 70,669 sectors (-11.4%), luma PSNR 41.1 -> 42.4 dB, RGB 37.8 -> 39.9 dB, each of the ten better than before by both.
+All ten videos at LAMBDA 1.5 (PYRAMID 1), coarser settings where the drive's plan asks for it or a group has a frame over
+32,000 bytes, the sound as it was: 79,784 -> 69,874 sectors (-12.4%), luma PSNR 41.1 -> 42.3 dB, RGB 37.8 -> 39.8 dB, each of
+the ten better than before by both. (Without the 32,000: 7 of CAFE's frames came late in Mednafen, 2 blanks at most.)
 At LAMBDA 2.2: 65,616 sectors, 41.9 dB, PYRAMID and SNOW lower in luma than today.
 Checked on the PC: every frame decodes with `cinepak.py`, the strip rule holds, groups start with whole keyframes, the sound is
 the old one chunk for chunk, nothing is late on the planned drive. Decoding work, estimated from counts of entries and
-blocks, is no higher than today's. Not yet played in Mednafen or on a Saturn. Not yet part of `make disc`.
+blocks, is no higher than today's. In Mednafen (`make playbench`) all ten play with 0 late frames. Not yet on a Saturn. Not yet
+part of `make disc`.
 
 Measured on the PC only: with the codebooks sorted and Huffman coded the same pictures would take about 30% fewer video bytes
 again, at the price of a new, slower decoder. Full-pixel motion compensation saves only 3-8%.
