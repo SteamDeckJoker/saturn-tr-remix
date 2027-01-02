@@ -1,0 +1,27 @@
+{
+ "about": "Colosseum. Andreas' rule: an object of several textures is all old or all new.",
+ "other_pictures": [158, 159, 160, 161],
+ "old_pictures": {
+  "the marble figures wash out": [283],
+  "see-through windows, fences and grates: the bars wash out": [330],
+  "stone frames lose their pattern": [342]
+ },
+ "match": true,
+ "match_objects": true,
+ "whole": true,
+ "items": {"35": "FALLING_BLOCK_4_5_6", "37": "SPIKES", "38": "ROLLING_BALL_5", "48": "MOVABLE_BLOCK_4_5_6", "55":
+  "SWITCH_TYPE1_5_6", "57": "DOOR_10", "58": "DOOR_9", "61": "DOOR_19", "62": "DOOR_8R", "63": "DOOR_20", "64":
+  "DOOR_7", "137": "KEY_HOLE1_5"},
+ "statics": {"0": 200, "1": 200, "2": 200, "17": 200, "18": 200, "19": 200},
+ "whole_sides": true,
+ "walls": [262, 264, 265, 266, 267, 268, 272, 275, 277, 278, 279, 282, 283, 284, 287, 288, 298, 300, 301, 305, 312, 313,
+  314, 315, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345,
+  346, 347, 348],
+ "old_objects": {
+  "gates and grates: thinner drawing, duller colours": ["DOOR_20"],
+  "blotchy": ["MOVABLE_BLOCK_4_5_6"],
+  "the model there is another, its picture smears or misses": ["SPIKES"],
+  "key and puzzle holes get hard to make out": ["KEY_HOLE1_5"],
+  "other models there (plants, bones, statues, furniture), of which the old faces show shreds": ["static 34", "static 35", "static 36"]
+ }
+}

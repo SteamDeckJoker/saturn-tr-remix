@@ -1,0 +1,176 @@
+{
+ "about": "The Great Pyramid. Andreas' rule: an object of several textures is all old or all new.",
+ "match": true,
+ "match_objects": true,
+ "whole_sides": true,
+ "old_pictures": {
+  "water, see-through: the remaster draws it another way": [
+   528,
+   529,
+   531
+  ],
+  "lava, drawn another way there: its pictures are black": [
+   545,
+   616,
+   617,
+   618,
+   619
+  ]
+ },
+ "over": {
+  "611": 545,
+  "612": 545,
+  "613": 545,
+  "614": 545,
+  "615": 545,
+  "647": 545,
+  "653": 545,
+  "596": 0,
+  "598": 0,
+  "601": 0,
+  "602": 0,
+  "620": 0
+ },
+ "swell": {
+  "610": [
+   635,
+   0
+  ],
+  "632": [
+   635,
+   2
+  ],
+  "629": [
+   635,
+   4
+  ]
+ },
+ "holes": [
+  638,
+  639
+ ],
+ "items": {
+  "35": "FALLING_BLOCK_10C",
+  "36": "PENDULUM_10C",
+  "37": "SPIKES",
+  "38": "ROLLING_BALL",
+  "40": "DART_EMITTER_10B_10C",
+  "42": "TEETH_TRAP_10B_10C",
+  "46": "LIGHTNING_EMITTER_10C",
+  "48": "MOVABLE_BLOCK_10B_10C",
+  "55": "SWITCH_TYPE1_10B_10C",
+  "65": "TRAPDOOR_END",
+  "66": "TRAPDOOR2_10B_10C",
+  "147": "SCION_HOLDER",
+  "181": "BIG_POD",
+  "57": "DOOR_17",
+  "58": "DOOR_18",
+  "59": "DOOR_29"
+ },
+ "statics": {},
+ "bridges": {},
+ "walls": [
+  528,
+  529,
+  531,
+  536,
+  545,
+  573,
+  595,
+  596,
+  597,
+  598,
+  599,
+  600,
+  601,
+  602,
+  603,
+  604,
+  605,
+  606,
+  607,
+  608,
+  609,
+  610,
+  611,
+  612,
+  613,
+  614,
+  615,
+  616,
+  617,
+  618,
+  619,
+  620,
+  621,
+  622,
+  623,
+  624,
+  625,
+  626,
+  627,
+  629,
+  630,
+  631,
+  632,
+  633,
+  634,
+  635,
+  636,
+  637,
+  640,
+  641,
+  643,
+  645,
+  646,
+  647,
+  648,
+  649,
+  650,
+  652,
+  653,
+  657,
+  658
+ ],
+ "old_textures": {
+  "the flood of lava, like the lava in the rooms": [
+   1260,
+   1261,
+   1262,
+   1263,
+   1264,
+   1265,
+   1266,
+   1267,
+   1268,
+   1269,
+   1270,
+   1271,
+   1272,
+   1273,
+   1274,
+   1275,
+   1276,
+   1277,
+   1278,
+   1279
+  ],
+  "a dart": [
+   1037
+  ]
+ },
+ "old_objects": {
+  "too small, or its model meets the faces only in part": [
+   "SPIKES",
+   "ROLLING_BALL",
+   "DART_EMITTER_10B_10C",
+   "TEETH_TRAP_10B_10C",
+   "PENDULUM_10C",
+   "LIGHTNING_EMITTER_10C"
+  ],
+  "pods and the Scion's stand: shaped otherwise there": [
+   "SCION_HOLDER",
+   "BIG_POD"
+  ]
+ }
+}

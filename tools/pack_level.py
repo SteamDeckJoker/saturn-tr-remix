@@ -1908,17 +1908,19 @@ def object_parts(lvl, psx):
 def remaster_objects(lvl, psx, groups, there, clear):
     """The object textures of the file REMASTER_OBJECTS names in place of the PlayStation's: each
     {its object texture: h x w x 4, 0 .. 31 and whether it is solid}, laid on a tile the way the PlayStation's picture
-    lies there, in 16 colours of its own (colour 0 kept see-through, a trimmed triangle's colour 15 its end code)."""
+    lies there, in 16 colours of its own (colour 0 kept see-through, a trimmed triangle's colour 15 its end code).
+    Pictures that were the same stay the same, so that drop_unread still keeps one of them."""
     path = os.environ.get("REMASTER_OBJECTS")
     if not path:
         return
-    out, drawn = bytearray(lvl.object_tex_data), set()
+    out, drawn, made = bytearray(lvl.object_tex_data), set(), {}
     with np.load(path) as file:
-        art = {int(name): file[name].astype(np.float64) for name in file.files}
+        art = {int(name): file[name].astype(np.float64) for name in file.files if name != "stay"}
+        stay = set(file["stay"].tolist()) if "stay" in file.files else set()    # the Saturn's that keep their old picture
     parts = object_parts(lvl, psx)
     for number, group in enumerate(groups):
         which, left, top, right, bottom = (there[number], 0, 0, 1, 1) if there[number] in art else parts.get(number, [None] * 5)
-        if which not in art:
+        if which not in art or number in stay:
             continue
         new = art[which]
         t = psx.object_textures[which]
@@ -1932,7 +1934,12 @@ def remaster_objects(lvl, psx, groups, there, clear):
         for pix, w, h, lut, variant in group:
             if not w or not h or pix + w * h // 2 > len(out) or lut + 32 > len(out):
                 continue
-            texels = texart.texels_of(bytes(out[pix:pix + w * h // 2]), w, h)
+            same = bytes(out[pix:pix + w * h // 2]), bytes(out[lut:lut + 32]), w, h, number in clear, bool(variant)
+            if same in made:
+                out[pix:pix + w * h // 2], out[lut:lut + 32] = made[same]
+                drawn.add(which)
+                continue
+            texels = texart.texels_of(same[0], w, h)
             colors = list(struct.unpack_from(">16H", out, lut))
             rgb, see = texart.to_rgb(colors)[texels], number in clear
             kept = (texels == 15) if variant else np.zeros(texels.shape, bool)
@@ -1954,6 +1961,7 @@ def remaster_objects(lvl, psx, groups, there, clear):
             index[kept] = 15
             out[pix:pix + w * h // 2] = texart.pack_texels(index)
             struct.pack_into(">16H", out, lut, *table)
+            made[same] = bytes(out[pix:pix + w * h // 2]), bytes(out[lut:lut + 32])
             drawn.add(which)
     lvl.object_tex_data = bytes(out)
     print(f"{lvl.name}: {len(drawn)} object textures the remaster's")
@@ -1973,6 +1981,7 @@ class TextureTable:
         self.sub = bytearray(whole_textures(lvl))
         self.mips = {}      # (full-res offset, factor) -> a mip level's 4-bit texels (room_art)
         self.remastered = set()     # the room textures drawn from the remaster (remaster_art)
+        self.shaded = None  # the PlayStation's pictures under the remaster's (ps1_art)
         self.plain = None   # the room textures' sources before room_art's rework (shade_source)
         self.blob = bytearray()
         self.obj_off = self.add_segment(lvl.object_tex_data)
@@ -2182,7 +2191,17 @@ class TextureTable:
         for i, t in enumerate(self.lvl.room_textures):
             if "derived" not in t:
                 groups.setdefault(t["sub"][0] * 8, []).append(i)
-        kept, diffs, by_looks, remastered = [], [], [], []
+        kept, diffs, by_looks, remastered, redrawn = [], [], [], [], []
+
+        def draw(offset, members, texels, colors, held):
+            colors, pixels = [ps1art.lit(c, held) for c in colors], texart.pack_texels(texels)
+            self.sub[offset:offset + len(pixels)] = pixels
+            for i in members:
+                colr = self.sources[i][2]
+                self.sources[i] = (pixels, tuple(colors), colr, False)
+                for level in range(ROOM_TABLES):
+                    struct.pack_into(">16H", self.blob, colr + level * TABLE_BYTES, *colors)
+
         for offset, members in groups.items():
             t = self.lvl.room_textures[members[0]]
             w, h = t["w"] * 2, t["h"] * 2
@@ -2215,19 +2234,22 @@ class TextureTable:
             texels, colors, d = found
             diffs.append(d)
             drawn = remaster_art().get(members[0])
-            if drawn is not None and not transparent and drawn.shape[:2] == texels.shape:
-                texels, colors = texart.kmeans_fit(drawn, np.ones(texels.shape, bool), False, 0)
+            solid = np.ones(texels.shape, bool)
+            if drawn is not None and transparent:       # its own holes, or one that has none although it may
+                solid = drawn[..., 3] >= .5 if drawn.shape[2] == 4 else solid
+                if drawn.shape[2] == 3 and (texels == 0).any():
+                    drawn = None
+            draw(offset, members, texels, colors, held)
+            if drawn is not None and drawn.shape[:2] == texels.shape:
+                redrawn.append((offset, members, *texart.kmeans_fit(drawn[..., :3], solid, transparent, 0), held))
                 remastered += members
-            colors = [ps1art.lit(c, held) for c in colors]
-            pixels = texart.pack_texels(texels)
-            self.sub[offset:offset + len(pixels)] = pixels
-            for i in members:
-                colr = self.sources[i][2]
-                self.sources[i] = (pixels, tuple(colors), colr, False)
-                for level in range(ROOM_TABLES):
-                    struct.pack_into(">16H", self.blob, colr + level * TABLE_BYTES, *colors)
         self.derived_follow()
         if remastered:
+            # the remaster's last: they fade as the PlayStation's they replace, in as many tables of shades
+            self.shaded = list(self.sources[:len(self.lvl.room_textures)])
+            for one in redrawn:
+                draw(*one)
+            self.derived_follow()
             print(f"{self.lvl.name}: {len(remastered)} room textures the remaster's")
         self.remastered = set(remastered)
         if ps1:
@@ -2243,7 +2265,7 @@ class TextureTable:
         sharing texels must share their table. Call after the rooms are
         packed (faces mark textures see-through) and before pack."""
         if not hue_rows():
-            self.plain = list(self.sources[:len(self.lvl.room_textures)])
+            self.plain = list(self.shaded or self.sources[:len(self.lvl.room_textures)])
         groups = {}
         for i, t in enumerate(self.lvl.room_textures):
             if "derived" not in t:
@@ -2291,7 +2313,7 @@ class TextureTable:
 
     def shade_source(self, i):
         """The picture (its 4-bit pixels) and colours room texture i's shades are fitted to: its own, or before
-        room_art's rework, so a level with it fades as the one without and needs no more tables of shades."""
+        room_art's rework and the remaster's pictures, so a level with it fades as the one without and needs no more tables of shades."""
         return (self.plain or self.sources)[i][:2]
 
     def shade_adds(self, i, rows):
