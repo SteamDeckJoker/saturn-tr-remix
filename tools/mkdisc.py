@@ -16,6 +16,9 @@ them (another drive).
 sectors (2324 bytes of data each, the last padded with zeros), raw 2352-byte
 sectors (MODE2/2352), as video CDs carry their pictures.
 
+--patch SET=BASE: a level's PKD or MSH in the folder SET that differs little from the folder BASE's of the same
+name goes on the disc as BASE's, which takes no room, and its differences (tools/levelpatch.py).
+
 --share DIR keeps that track once for every disc on this drive: DIR holds it
 under its SHA-1, and a disc gets a hard link to it. Without it each disc has
 its own copy, 214 MB with the PlayStation's videos.
@@ -32,6 +35,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import levelpatch  # noqa: E402
 import links  # noqa: E402
 try:
     import housekeep
@@ -86,7 +90,7 @@ class Dir:
         self.name = name
         self.parent = parent
         self.dirs = {}
-        self.files = {}     # name -> source path
+        self.files = {}     # name -> source path, or the bytes themselves
         self.lba = 0
         self.size = 0
         self.number = 0     # 1-based path table index
@@ -182,6 +186,28 @@ def form2_track(payload, first_lba):
     return sectors.tobytes()
 
 
+def content(source):
+    if isinstance(source, bytes):
+        return source
+    with open(source, "rb") as f:
+        return f.read()
+
+
+def patch_set(ours, base):
+    """The directory ours with base's files and the differences in place of those of its own that differ little."""
+    for name in list(ours.files):
+        stem, _, ext = name.partition(".")
+        if ext not in levelpatch.PATCHES or name not in base.files:
+            continue
+        old, new = content(base.files[name]), content(ours.files[name])
+        patch = levelpatch.make(old, new) if old != new else None
+        if patch:
+            ours.files[name] = base.files[name]
+            ours.files[f"{stem}.{levelpatch.PATCHES[ext]}"] = patch
+        elif old != new:
+            print(f"{ours.name}/{name}: kept whole, {len(new)} bytes ({base.name}'s has {len(old)})")
+
+
 def same_bytes(path, data):
     return os.path.exists(path) and os.path.getsize(path) == len(data) and open(path, "rb").read() == data
 
@@ -263,6 +289,7 @@ def main():
     ap.add_argument("--volume", default="TOMBRAIDER")
     ap.add_argument("--data-sectors", type=int, help="the data track's length, not DATA_SECTORS or DATA_SECTORS_FORM2")
     ap.add_argument("--form2", help="a last track of this file's bytes in Mode 2 Form 2 sectors")
+    ap.add_argument("--patch", action="append", default=[], metavar="SET=BASE", help="SET's levels as their differences from BASE's")
     ap.add_argument("--share", help="the folder where discs keep that track once, linked to by each")
     ap.add_argument("entries", nargs="+")
     args = ap.parse_args()
@@ -277,6 +304,10 @@ def main():
             d = d.dirs.setdefault(p, Dir(p, d))
         check_name(parts[-1], False)
         d.files[parts[-1]] = src
+
+    for pair in args.patch:
+        ours, _, base = pair.partition("=")
+        patch_set(root.dirs[ours], root.dirs[base])
 
     # Path table order: breadth first, children sorted.
     order = [root]
@@ -298,12 +329,18 @@ def main():
         d.lba = lba
         lba += d.size // SECTOR
 
-    file_lba = {}
+    # Files of the same bytes (the level sets have many) are on the disc once, every name of theirs at the one place.
+    file_lba, placed, shared = {}, {}, 0
     for d in order:
         for name in sorted(d.files, key=iso_key):
-            size = os.path.getsize(d.files[name])
-            file_lba[(d, name)] = (lba, size)
-            lba += max(1, sectors(size))
+            data = content(d.files[name])
+            size, key = len(data), hashlib.sha1(data).digest()
+            if key in placed:
+                shared += max(1, sectors(size))
+            else:
+                placed[key] = lba
+                lba += max(1, sectors(size))
+            file_lba[(d, name)] = (placed[key], size)
     total = args.data_sectors or (DATA_SECTORS_FORM2 if args.form2 else DATA_SECTORS)
     if lba > total:
         sys.exit(f"error: the files need {lba} sectors, more than the data track's {total} "
@@ -371,7 +408,7 @@ def main():
         image[d.lba * SECTOR:d.lba * SECTOR + len(data)] = data
 
     for (d, name), (flba, fsize) in file_lba.items():
-        data = open(d.files[name], "rb").read()
+        data = content(d.files[name])
         image[flba * SECTOR:flba * SECTOR + fsize] = data
 
     os.makedirs(args.out, exist_ok=True)
@@ -418,7 +455,8 @@ def main():
     if housekeep:
         housekeep.record_disc(args.out)
 
-    print(f"{args.name}.cue: data track {total} sectors ({lba} used), {len(file_lba)} files, "
+    print(f"{args.name}.cue: data track {total} sectors ({lba} used, {shared} more without files kept "
+          f"once), {len(file_lba)} files, "
           f"{len(blocks) - 1} audio tracks; the disc runs {mmss(disc_lba)}, {mmss(RING_CAP - disc_lba)} short of "
           f"{mmss(RING_CAP)}")
 
