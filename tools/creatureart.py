@@ -259,7 +259,7 @@ def mark(picture, skin):
     if skin.name in PATTERNED:      # differences under a pattern show more
         small = small * 1.8
     hue = np.stack([small[..., 0] - small[..., 1], small[..., 1] - small[..., 2]], axis=2) * (skin.name in PATTERNED)
-    return np.concatenate([small, hue, np.full((MARK, MARK, 1), 100. * (skin.name in PATTERNED and eyed(picture).mean() > EYE[1]))], axis=2)
+    return np.concatenate([small, hue, np.full((MARK, MARK, 1), 100. * (skin.name in PATTERNED and eyed(picture).mean() > EYE[1]))], axis=2) * 2 ** .5     # six channels, three of them mostly 0
 
 
 def joined(marks, apart):
@@ -445,8 +445,10 @@ def skinned(lvl, path, lit, extra=0):
                      [look(f[6], f[4], f[3], *size(f[3], FINEST)) if f[7] is None else np.full((2, 8, 3), f[7]) for f in faces]))
     shares = collections.Counter(old_texture(lvl, kind, flags)[0] for _, faces in jobs.values() for i, k, *_ in faces
                                  for kind, _, flags in [meshes[i].faces[k]] if kind not in FLAT)
-    marks = [[mark(p, f[6]) for p, f in zip(pictures, faces)] for _, faces, pictures in sets]     # which share one: by what is under the pattern
+    marks = []      # by these faces share a picture: what is under the pattern
     for _, faces, pictures in sets:
+        bare = list(pictures)
+        marks.append([None] * len(faces))
         for n, (i, k, idx, *_, skin, colour) in enumerate(faces):
             face = meshes[i].faces[k]
             if skin.name in PATTERNED and colour is None and face[0] not in FLAT:
@@ -458,6 +460,7 @@ def skinned(lvl, path, lit, extra=0):
                       [faces[k] for k in on], [pictures[k] for k in on], lit)
             for k in on:
                 pictures[k] = np.minimum(pictures[k] * up, 31)
+                marks[-1][k] = mark(np.minimum(bare[k] * up, 31), faces[k][6])
             brighter.append(f"{up:.2f}")
     low, high, split = ALIKE, 16., None
     for _ in range(7):      # as few as the old ones were: each costs the level's high work RAM
