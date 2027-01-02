@@ -9,6 +9,7 @@ the faces on the same corners (ps1art.faces_there); all lie the same way round. 
 linear light, and one change of brightness a channel, the same for the whole level so that seams stay closed, brings
 the pictures to the PlayStation's. The file holds game data: it stays out of the repository.
 """
+import json
 import os
 import struct
 import sys
@@ -23,13 +24,22 @@ import trpsx  # noqa: E402
 import trsat  # noqa: E402
 
 
-# The pictures of paw prints in the snow: next to invisible at the Saturn's size, so they are the plain snow
-# with the PlayStation's prints on it (printed)
-PAW_PRINTS = {75, 76, 77, 78, 79, 85}
-SNOW = 64           # the plain snow
+LEVELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "remaster_levels")
 SNOW_COLOURS = 12   # of a picture's 16 what the snow takes, the same ones in all of these so that none is tinted
 PRINT_LIGHT = 22    # of 31: the PlayStation's texels darker than this are its prints, lighter ones its snow
 EDGE = (23, 25)     # of 31: the snow right beside a print, and off its corners (the snow: 27)
+
+
+def choices(name):
+    """What was chosen for a level, LEVELS/<name>.json, {} without one: here "paw_prints", the pictures of prints in
+    the snow (next to invisible at the Saturn's size, so they are the plain "snow" with the PlayStation's prints on
+    it, printed()), and "old_pictures", {why: the pictures that stay the PlayStation's}; the rest is
+    tools/remaster_objects.py's. A thing of several textures is all old or all new."""
+    path = os.path.join(LEVELS, name + ".json")
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
 
 
 class Phd:
@@ -128,7 +138,10 @@ def main():
     lvl, psx = trsat.load(data_dir, name), trpsx.load(psx_dir, name)
     pc = Phd(os.path.join(folder, "DATA", name + ".PHD"))
     numbers = pictures_of(os.path.join(folder, "DATA", name + ".TEX"))
-    tiles, art, ours, theirs, prints = {}, {}, [], [], {}
+    tiles, art, ours, theirs, prints, old = {}, {}, [], [], {}, []
+    chosen = choices(name)
+    snow_number, paw_prints = chosen.get("snow"), set(chosen.get("paw_prints", []))
+    stay = {n for group in chosen.get("old_pictures", {}).values() for n in group}
     ps1 = ps1art.faces_there(lvl, psx)
     for i, which in sorted(ps1art.faces_there(lvl, pc).items()):
         which = which.most_common(1)[0][0]
@@ -145,19 +158,24 @@ def main():
         rows = np.frombuffer(psx.tiles[was["tile"]], dtype=np.uint8).reshape(256, 128)[py0:py1]
         texels = np.stack([rows & 15, rows >> 4], axis=2).reshape(py1 - py0, 256)[:, px0:px1]
         was = texart.to_rgb(psx.cluts[was["clut"]])[texels]
-        if number in PAW_PRINTS | {SNOW}:
+        if number in paw_prints | {snow_number}:
             prints[i] = (number, y0 & 63, x0 & 63, was)
         faces = sum(ps1[i].values())
         ours.append((faces, art[i].reshape(-1, 3).mean(axis=0)))
         theirs.append((faces, was.reshape(-1, 3).mean(axis=0)))
+        if number in stay:      # (it counts for the gain all the same)
+            old.append(i)
     mean = [sum(n * m for n, m in side) / sum(n for n, _ in side) for side in (ours, theirs)]
     gain = mean[1] / mean[0]
     art = {i: np.clip(a * gain, 0, 31) for i, a in art.items()}
     if prints:
-        snow = snow_fitted(np.clip(reduced(os.path.join(folder, "TEX", f"{SNOW}.DDS")) * gain, 0, 31))
+        snow = snow_fitted(np.clip(reduced(os.path.join(folder, "TEX", f"{snow_number}.DDS")) * gain, 0, 31))
     for i, (number, y, x, was) in prints.items():
         part = snow[y:y + was.shape[0], x:x + was.shape[1]]
-        art[i] = part if number == SNOW else printed(part, was)
+        art[i] = part if number == snow_number else printed(part, was)
+    for i in old:
+        del art[i]
+    print(f"{name}: room textures kept old by choice: {sorted(old)}")
     print(f"{name}: {len(art)} of {len(lvl.room_textures)} room textures, {len(tiles)} pictures; channels x {gain.round(3)}")
     np.savez_compressed(out, **{str(i): a.astype(np.float32) for i, a in art.items()})
 

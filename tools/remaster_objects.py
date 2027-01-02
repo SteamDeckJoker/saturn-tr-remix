@@ -1,7 +1,7 @@
-"""The object textures of Tomb Raider I-III Remastered brought to the Saturn's, for a test of their looks in Caves
-(LEVEL1): pack_level.py draws the Remix looks' objects with them where REMASTER_OBJECTS names the file made here.
+"""The object textures of Tomb Raider I-III Remastered brought to the Saturn's, for a test of their looks:
+pack_level.py draws the Remix looks' objects with them where REMASTER_OBJECTS names the file made here.
 
-    python -I tools/remaster_objects.py "STEAM FOLDER/1" PSXDATA ROOMS.npz SATURN_DATA OUT.npz
+    python -I tools/remaster_objects.py "STEAM FOLDER/1" LEVEL SATURN_DATA PSXDATA ROOMS.npz OUT.npz
 
 ROOMS.npz is tools/remaster.py's. The remaster's objects are models of their own with pictures of their own, so no
 texture there answers one here. Each face of the original object is a window instead: every one of its texels looks
@@ -12,6 +12,11 @@ What is the same picture as a room's on the PlayStation (the falling floor, a do
 The vines are leaves in the round there, far apart when seen as a flat card: they keep the PlayStation's outline and
 shade and take the remaster's leaves. Left as they are: whatever the remaster has no counterpart for, Lara, the
 creatures (their models' pictures only half meet the originals' faces) and the pickups.
+What belongs to what, and which objects stay old, is chosen by level, tools/remaster_levels/<LEVEL>.json:
+"items" {object type: TRM name}, "statics" and "bridges" {static mesh, object type: how far off its faces the
+remaster's may lie, units}, "walls" the pictures of walls and floors, never part of an object, "vines" the
+PlayStation's object textures of them and "leaves" the picture of a wall of leaves, "old_objects" {why: labels, as
+printed here}. An old object keeps every one of its textures, also those it shares.
 The file holds game data: it stays out of the repository.
 """
 import collections
@@ -24,16 +29,11 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ps1art  # noqa: E402
+import remaster  # noqa: E402
 import texart  # noqa: E402
 import trpsx  # noqa: E402
 import trsat  # noqa: E402
 
-LEVEL = "LEVEL1"
-ITEMS = {57: "DOOR_1", 58: "DOOR_1R", 59: "DOOR_26", 60: "DOOR_2", 55: "SWITCH_TYPE1", 40: "DART_EMITTER"}
-STATICS = {10: 260, 39: 90, 43: 260}        # static mesh: how far off its faces the remaster's may lie (units)
-BRIDGES = {68: 60}
-VINES, LEAVES = (1071, 1072, 1073, 1074), 91        # the vines' object textures, the picture of a wall of leaves
-WALLS = set(range(64, 126)) | {830, 861, 864, 865, 866}     # pictures of walls and floors: not part of an object
 SAMPLES = 2         # a texel's, each way
 
 
@@ -137,7 +137,7 @@ def original(psx, which):
     return texart.to_rgb(colours)[texels], colours[texels] != 0
 
 
-def seen(folder, psx, mesh, corners, which, triangles, deep, cut):
+def seen(folder, psx, mesh, corners, which, triangles, deep, cut, walls):
     """A face's picture, h x w x 3 linear light, which texels meet the remaster's model, which the face covers."""
     x0, y0, x1, y1 = ps1art.rect(psx.object_textures[which])
     w, h = x1 - x0, y1 - y0
@@ -162,7 +162,7 @@ def seen(folder, psx, mesh, corners, which, triangles, deep, cut):
     x, t, pictures = triangles
     near = ((x.max(axis=1) > p.min(axis=0) - deep) & (x.min(axis=1) < p.max(axis=0) + deep)).all(axis=1)
     if cut:
-        near &= ~np.isin(pictures, list(WALLS))
+        near &= ~np.isin(pictures, walls)
     x, t, pictures = x[near], t[near], pictures[near]
     e1, e2 = x[:, 1] - x[:, 0], x[:, 2] - x[:, 0]
     normal = np.cross(e1, e2)
@@ -192,13 +192,13 @@ def seen(folder, psx, mesh, corners, which, triangles, deep, cut):
 
 def faces_of(job):
     """Each face of one placed object: (object texture, label, how much of it is met, its size, picture, ...)."""
-    folder, psx, label, mesh, triangles, deep = job
+    folder, psx, walls, label, mesh, triangles, deep = job
     out = []
     for corners, which in mesh.quads + mesh.triangles:
         if which < 256:
             continue        # a plain colour
         solid = original(psx, which)[1]
-        colour, met, live = seen(folder, psx, mesh, corners, which, triangles, deep, not solid.all())
+        colour, met, live = seen(folder, psx, mesh, corners, which, triangles, deep, not solid.all(), walls)
         p = np.array([mesh.vertices[k] for k in corners[:3]], float)
         size = np.linalg.norm(np.cross(p[1] - p[0], p[2] - p[0]))
         out.append((which, label, (met & live).sum() / max(live.sum(), 1), size, gamma(colour) * 31, met, live))
@@ -223,26 +223,30 @@ def like_rooms(lvl, psx, rooms, wanted):
 
 
 def main():
-    folder, psx_dir, rooms_file, data_dir, out = sys.argv[1:6]
-    lvl, psx = trsat.load(data_dir, LEVEL), trpsx.load(psx_dir, LEVEL)
-    meshes, there = trpsx.meshes(psx), Rooms(os.path.join(folder, "DATA", LEVEL + ".TRG"))
+    folder, name, data_dir, psx_dir, rooms_file, out = sys.argv[1:7]
+    chosen = remaster.choices(name)
+    items, statics, bridges = ({int(k): v for k, v in chosen.get(key, {}).items()} for key in ("items", "statics", "bridges"))
+    walls, vines = chosen.get("walls", []), chosen.get("vines", [])
+    old = {label for group in chosen.get("old_objects", {}).values() for label in group}
+    lvl, psx = trsat.load(data_dir, name), trpsx.load(psx_dir, name)
+    meshes, there = trpsx.meshes(psx), Rooms(os.path.join(folder, "DATA", name + ".TRG"))
     models = {m["type"]: meshes[m["start"]] for m in psx.models}
     jobs = []
     for s in psx.static_meshes:
-        if s["id"] in STATICS:
+        if s["id"] in statics:
             places = [(r, m) for r in psx.rooms for m in r.static_meshes if m["mesh"] == s["id"]]
             jobs += [(f"static {s['id']}", meshes[s["mesh"]],
-                      there.around(r, [m["x"], m["y"], m["z"]], m["rotation"] * np.pi / 32768), STATICS[s["id"]])
+                      there.around(r, [m["x"], m["y"], m["z"]], m["rotation"] * np.pi / 32768), statics[s["id"]])
                      for r, m in places[:3]]
-    jobs += [(name, models[kind], item_triangles(os.path.join(folder, "ITEM", name + ".TRM")), 90)
-             for kind, name in ITEMS.items() if kind in models]
-    for kind, deep in BRIDGES.items():
+    jobs += [(item, models[kind], item_triangles(os.path.join(folder, "ITEM", item + ".TRM")), 90)
+             for kind, item in items.items() if kind in models]
+    for kind, deep in bridges.items():
         jobs += [(f"bridge {kind}", models[kind],
                   there.around(psx.rooms[i["room"]], [i["x"], i["y"], i["z"]], i["rotation"] * np.pi / 32768), deep)
                  for i in [i for i in psx.items if i["type"] == kind][1:2]]
     found = collections.defaultdict(list)
     with multiprocessing.Pool() as pool:
-        for faces in pool.imap(faces_of, [(folder, psx, *job) for job in jobs], 1):
+        for faces in pool.imap(faces_of, [(folder, psx, walls, *job) for job in jobs], 1):
             for face in faces:
                 found[face[0]].append(face)
     with np.load(rooms_file) as file:
@@ -273,19 +277,23 @@ def main():
         art[which] = np.concatenate([rgb, solid[..., None]], axis=2)
     for which, rgb in same.items():
         art[which] = np.concatenate([rgb, np.ones(rgb.shape[:2] + (1,))], axis=2)
-    leaves = picture(folder, LEAVES)[..., :3]
-    n = leaves.shape[0] // 64
-    leaves = gamma(leaves.reshape(64, n, 64, n, 3).mean(axis=(1, 3)))
-    for which in VINES:
-        was, solid = original(psx, which)
-        h, w = solid.shape
-        light = texart.lum(texart.filled(was, solid))
-        shade = texart.gauss(light, 2.0)
-        rgb = leaves[np.arange(h) % 64][:, np.arange(w) % 64] * (shade / shade[solid].mean())[..., None] ** .8
-        rgb *= light[solid].mean() / texart.lum(rgb[solid]).mean()
-        art[which] = np.concatenate([np.clip(rgb, 0, 31), solid[..., None]], axis=2)
-    print(f"{LEVEL}: {len(art)} object textures the remaster's, {len(same)} of them as in the rooms: {sorted(art)}")
-    print(f"{LEVEL}: kept {sorted(set(found) - set(art))}; light x", {k: round(v, 2) for k, v in gain.items()})
+    if vines:
+        leaves = picture(folder, chosen["leaves"])[..., :3]
+        n = leaves.shape[0] // 64
+        leaves = gamma(leaves.reshape(64, n, 64, n, 3).mean(axis=(1, 3)))
+        for which in vines:
+            was, solid = original(psx, which)
+            h, w = solid.shape
+            light = texart.lum(texart.filled(was, solid))
+            shade = texart.gauss(light, 2.0)
+            rgb = leaves[np.arange(h) % 64][:, np.arange(w) % 64] * (shade / shade[solid].mean())[..., None] ** .8
+            rgb *= light[solid].mean() / texart.lum(rgb[solid]).mean()
+            art[which] = np.concatenate([np.clip(rgb, 0, 31), solid[..., None]], axis=2)
+    kept = {which for which, faces in found.items() if any(f[1] in old for f in faces)}
+    for which in kept & set(art):
+        del art[which]
+    print(f"{name}: {len(art)} object textures the remaster's, {len(set(same) & set(art))} of them as in the rooms: {sorted(art)}")
+    print(f"{name}: kept {sorted(set(found) - set(art))}; light x", {k: round(v, 2) for k, v in gain.items()})
     np.savez_compressed(out, **{str(i): a.astype(np.float32) for i, a in art.items()})
 
 
