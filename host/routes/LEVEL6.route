@@ -340,13 +340,13 @@ pickup 16
 goto 78 89600 40448 300
 creep 78 89250 40300
 face 180
-keys UP+L 250
+keys UP+R 250
 keys UP+B 30
 wait 30
 switch 132
 creep 78 89250 37100
 face 0
-keys UP+L 260
+keys UP+R 260
 wait 10
 goto 5 73216 36352
 draw

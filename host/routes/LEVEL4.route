@@ -46,7 +46,7 @@ goto3 59 30200 -3328 34300 walk 32
 attempt 56 29184 32256 12
 goto 59 30400 33740 walk 24
 face 90
-keys UP+L 30
+keys UP+R 30
 wait 15
 keys DOWN 2
 wait 30
@@ -159,10 +159,10 @@ keys DOWN+B 2
 wait 30
 keys DOWN+B 2
 keys B 40
-keys R 45
+keys L 45
 wait 18
 keys UP 48
-keys R 30
+keys L 30
 wait 15
 keys UP 300
 end
@@ -217,7 +217,7 @@ pickup 94
 attempt 47 49664 48640 24
 goto 47 49664 44200 walk 32
 face 180
-keys UP+L 14
+keys UP+R 14
 keys DOWN+A 40
 wait 10
 keys DOWN+A 40

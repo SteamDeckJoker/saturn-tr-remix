@@ -283,8 +283,8 @@ expect secrets 3
 goto 64 68096 51712
 creep 64 67700 51712
 face 270
-keys UP+A+L 6
-keys A+L 10
+keys UP+A+R 6
+keys A+R 10
 wait 150
 swim 66048 12300 50688
 pickup 80
