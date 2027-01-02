@@ -99,7 +99,8 @@ void osMarkFinished();      // saturn/os.cpp
 enum PassportPage {
     PASSPORT_PAGE_LOAD_GAME,
     PASSPORT_PAGE_RESTART,
-    PASSPORT_PAGE_EXIT_TO_TITLE
+    PASSPORT_PAGE_EXIT_TO_TITLE,
+    PASSPORT_PAGE_EXTRA = PASSPORT_PAGE_EXIT_TO_TITLE   // the title's
 };
 
 struct InvItem
@@ -226,6 +227,7 @@ struct Inventory
     int32   optionsHeight;
     int32   listFirst;          // the levels' list's first row on show
     bool    listOpen;           // the passport's page has its list of levels up
+    StringID listHeading;       // its heading: STR_START_GAME, what to play; STR_EXTRA, the extras; else levels
 
     int32 gammaWait;            // ticks till held left or right steps the gamma again
     bool controlsShown;         // the Controls page, the title's picture dimmed under it
@@ -1244,7 +1246,7 @@ struct Inventory
                 if (passportPage == PASSPORT_PAGE_RESTART)
                     return (page == INV_PAGE_TITLE) ? STR_START_GAME : STR_RESTART_LEVEL;
                 if (passportPage == PASSPORT_PAGE_EXIT_TO_TITLE)
-                    return STR_EXIT_TO_TITLE;
+                    return (page == INV_PAGE_TITLE) ? STR_EXTRA : STR_EXIT_TO_TITLE;
             }
         }
 
@@ -1426,7 +1428,11 @@ struct Inventory
     void onPassport()
     {
         int32 first = hasSave ? PASSPORT_PAGE_LOAD_GAME : PASSPORT_PAGE_RESTART;
+#ifdef NO_LEVEL_STARTS
         int32 last = (page == INV_PAGE_TITLE) ? PASSPORT_PAGE_RESTART : PASSPORT_PAGE_EXIT_TO_TITLE;
+#else
+        int32 last = PASSPORT_PAGE_EXIT_TO_TITLE;   // the title's: Extra
+#endif
 
         if (!listOpen && lara->isKeyHit(IN_RIGHT) && (passportPage < last))
         {
@@ -1481,25 +1487,31 @@ struct Inventory
             else if (page == INV_PAGE_TITLE)
             {
 #ifndef NO_LEVEL_STARTS
-                if (!listOpen) {
-                    initStartList();
+                if (!listOpen && gExpansion) {
+                    initChapterList();
                     return;
                 }
-                const LevelID id = LevelID(options[optionIndex].value);
-                if (id > LVL_TR1_10C) {
-                    startExpansion(id);
-                } else if (id != LVL_TR1_1 && levelStartTake(id)) {
-                    gameStartLevel(id);
-                } else
 #endif
-                {
-                    startInfoNewGame();
-                    gameStartLevel(LVL_TR1_1);
-                }
+                startFresh(listOpen ? LevelID(options[optionIndex].value) : LVL_TR1_1);
             } else {
                 gameStartLevel(gLevelID);
             }
         }
+#ifndef NO_LEVEL_STARTS
+        else if (page == INV_PAGE_TITLE)    // Extra
+        {
+            if (!listOpen) {
+                initExtraList();
+                return;
+            }
+            if (listHeading == STR_EXTRA) {     // a new extra: another value here
+                initOptions();
+                initStartList();
+                return;
+            }
+            startFresh(LevelID(options[optionIndex].value));
+        }
+#endif
         else
         {
             // the level finished instead with the skip code keyed (retail's
@@ -1515,6 +1527,22 @@ struct Inventory
     bool choosesPlus() const
     {
         return gFinished && page == INV_PAGE_TITLE && passportPage == PASSPORT_PAGE_RESTART && !listOpen;
+    }
+
+    // A level begun at the title, without a saved game's
+    void startFresh(LevelID id)
+    {
+#ifndef NO_LEVEL_STARTS
+        if (id > LVL_TR1_10C) {
+            startExpansion(id);
+        } else if (id != LVL_TR1_1 && levelStartTake(id)) {
+            gameStartLevel(id);
+        } else
+#endif
+        {
+            startInfoNewGame();
+            gameStartLevel(LVL_TR1_1);
+        }
     }
 
     // A level of Unfinished Business, with the pistols alone; the game's own progress stays as saved
@@ -1555,8 +1583,35 @@ struct Inventory
     // 0602c040): every level the saved game has reached, and after its
     // level "Current Position" if it holds one, chosen first.
 #ifndef NO_LEVEL_STARTS
-    // Start Game at the title: a new game in the Caves, or any play level as the playtest bot reached it in its
-    // 100% run (game.h levelStartTake).
+    // New Game at the title: what to play, each from its first level
+    struct StartChapter {
+        StringID title;
+        uint32   first;     // LevelID
+    };
+
+    void initChapterList()
+    {
+        static const StartChapter START_CHAPTERS[] = {
+            { STR_CHAPTER_TR1,        LVL_TR1_1     },
+            { STR_CHAPTER_UNFINISHED, LVL_TR1_EGYPT }
+        };
+        listOpen = true;
+        listHeading = STR_START_GAME;
+        for (uint32 i = 0; i < sizeof(START_CHAPTERS) / sizeof(START_CHAPTERS[0]); i++) {
+            OPTION(OPT_BUTTON, START_CHAPTERS[i].title, START_CHAPTERS[i].first);
+        }
+    }
+
+    // Extra at the title, the page after New Game
+    void initExtraList()
+    {
+        listOpen = true;
+        listHeading = STR_EXTRA;
+        OPTION(OPT_BUTTON, STR_SELECT_LEVEL, 0);
+    }
+
+    // Extra's Select Level: any play level as the playtest bot reached it in its
+    // 100% run (game.h levelStartTake), and the expansion's.
     void initStartList()
     {
         listOpen = true;
@@ -1741,7 +1796,15 @@ struct Inventory
         if (listOpen)
         {
             if (lara->isKeyHit(IN_JUMP)) {
+#ifndef NO_LEVEL_STARTS
+                const bool toExtra = page == INV_PAGE_TITLE && passportPage == PASSPORT_PAGE_EXTRA && listHeading != STR_EXTRA;
                 initOptions();
+                if (toExtra) {
+                    initExtraList();
+                }
+#else
+                initOptions();
+#endif
             }
         }
         else if (lara->isKeyHit(IN_JUMP) && (page != INV_PAGE_DEATH || slot != SLOT_PASSPORT))
@@ -2034,6 +2097,7 @@ struct Inventory
         optionsHeight = 4;
         listFirst = 0;
         listOpen = false;
+        listHeading = STR_SELECT_LEVEL;
 
         InvSlot slot = itemsList[itemIndex];
 
@@ -2091,7 +2155,7 @@ struct Inventory
         }
         renderGlowEdge(38, 47, 276, 130, GLOW_PANEL_EDGE, 1);
         renderGlow(40, 49, 272, 16, GLOW_HEADING, 1);
-        drawText(0, 64, STR[STR_SELECT_LEVEL], TEXT_ALIGN_CENTER);
+        drawText(0, 64, STR[listHeading], TEXT_ALIGN_CENTER);
 
         if (listFirst > 0) {
             renderGlow(166, 67, 20, 6, GLOW_UP, 1);

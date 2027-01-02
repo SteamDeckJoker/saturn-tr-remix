@@ -2536,6 +2536,9 @@ enum StringID {
     , STR_EXIT_TO_TITLE
     , STR_EXIT_GAME
     , STR_SELECT_LEVEL
+    , STR_EXTRA
+    , STR_CHAPTER_TR1
+    , STR_CHAPTER_UNFINISHED
 // detail options
     , STR_SELECT_DETAIL
     , STR_OPT_DETAIL_GAMMA

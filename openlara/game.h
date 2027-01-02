@@ -284,9 +284,9 @@ LEVEL_LOW void nextLevel(LevelID next)
     // play level past any cutscene between (retail's level-complete
     // sequencer, 060163d8), or after the Pyramid before the ending; the
     // Mines' before its cutscene (statsBeforeCutscene)
-    // Unfinished Business is two adventures of two levels, each ending at the title (its last level's next is LVL_LOAD)
+    // Unfinished Business' four levels follow one another and end at the title (the last one's next is LVL_LOAD)
     const bool expansion = gLevelID > LVL_TR1_10C && next == gLevelID + 1;
-    const bool expansionEnd = expansion && (gLevelID == LVL_TR1_CAT || gLevelID == LVL_TR1_END2);
+    const bool expansionEnd = expansion && gLevelID == LVL_TR1_END2;
     if (next > gLevelID && (next != LVL_LOAD || expansionEnd) && isPlayLevel(gLevelID) && gLevelID != LVL_TR1_GYM)
     {
         gLevelStats.time = gSaveGame.time;
