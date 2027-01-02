@@ -185,7 +185,7 @@ bool osSaveGame()
     // already (gSaveData)
     uint32 used = sizeof(SaveFile) + gSaveGame.dataSize;
     gProgress.ps1Colours = progressPs1Colours();
-    gProgress.shadows = uint8(gShadowsOriginal | gResolutionTall << 1 | gWidescreen << 2 | !gReverb << 3 | gFinished << SAVED_FINISHED);
+    gProgress.shadows = uint8(gShadowsOriginal | gResolutionTall << 1 | gWidescreen << 2 | !gReverb << 3 | !gFps60 << 4 | gShowFps << 5 | gFinished << SAVED_FINISHED);
     memcpy((void*)SAVE_AREA_ADDR, &gSaveFile, sizeof(SaveFile));
     return saveAreaWrite(used);
 }

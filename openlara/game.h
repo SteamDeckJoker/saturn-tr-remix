@@ -24,9 +24,6 @@ bool gInvincible = true;        // common.h: Makefile FLY=1 from the start
 bool gInvincible;
 #endif
 #endif
-#ifdef DEBUG_ROWS
-bool gShowFps;
-#endif
 
 // Attract demos (retail's StartDemo 06011d48, ProcessDemoInput 06011f48, and
 // ControlPhase 0600f66c's demo checks). Left idle, Press START plays the next
@@ -428,6 +425,10 @@ void progressGraphics()
         gWidescreen = gProgress.shadows >> 2 & 1;
     if (!(gGraphicsChanged & GRAPHICS_REVERB))
         gReverb = !(gProgress.shadows >> 3 & 1);
+    if (!(gGraphicsChanged & GRAPHICS_FPS60))
+        gFps60 = !(gProgress.shadows >> 4 & 1);
+    if (!(gGraphicsChanged & GRAPHICS_READOUT))
+        gShowFps = gProgress.shadows >> 5 & 1;
     renderShadows();
 }
 
@@ -911,6 +912,11 @@ uint32_t debugLookTick(uint32_t pressed);     // saturn/debug.cpp: a tick's keys
 void gameUpdateItems(int32 frames)
 {
 #ifdef PAL_BLEND
+    if (!frames)
+    {
+        tweenSame();        // 60 fps' second frame of a tick
+        return;
+    }
     tweenBegin();
 #endif
     for (int32 i = 0; i < frames; i++)
@@ -934,6 +940,9 @@ void gameUpdateItems(int32 frames)
     soundLoopsEnd();
     soundSlotsUpdate();
 #ifdef PAL_BLEND
+    if (!gPal && !gameInPlay()) {
+        tweenSet(1, 1);     // the inventory opened, or the level ended: no second frame comes
+    }
     tweenView();
 #endif
 }

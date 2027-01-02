@@ -220,13 +220,25 @@ bool verticesMeshesTryStart();
 void verticesMeshesStart(uint32_t &wait);
 // Draws from .. to's vertices projected, once the DSP has each one's job's: by this CPU (the master), or by the slave
 // if it claimed the job first (verticesHelp), waited for then (the cycles waiting added to wait). made: where each
-// draw's are, none for a copy or for one past gMeshOut's end (verticesDrawsSet).
-void verticesDraws(uint32_t from, uint32_t to, const Vertex** made, uint32_t &wait);
-// The slave's share of the draws' projection, once they're fed and the DSP started on them: the first count draws'
-// jobs from the last back, each it claims before the master's verticesDraws comes to it, waited for on the DSP and
-// projected as the master would; it stops at the first the master has. A draw that wobbles or has a waterline
-// (FACE_WOBBLE, FACE_WATERLINE) is the master's.
-void verticesHelp(uint32_t count, uint32_t &wait);
+// draw's are, none for a copy, for one past gMeshOut's end (verticesDrawsSet) or for one whose faces the slave makes
+// too, which isn't waited for: how many of those there were.
+uint32_t verticesDraws(uint32_t from, uint32_t to, const Vertex** made, uint32_t &wait);
+// The slave's share of the draws, once they're fed and the DSP started on them: the first count draws' jobs from the
+// last back, each it claims before the master's verticesDraws comes to it, waited for on the DSP and projected as the
+// master would; it stops at the first the master has. Their faces it makes too (HelpFaces) from the last back to the
+// first that takes says is the master's: that one's and those before it are the master's all, so that the draws keep
+// their order in the buckets. A draw that wobbles or has a waterline (FACE_WOBBLE, FACE_WATERLINE) is the master's.
+#define HELP_HELD   48      // the draws whose faces can wait for one another: three bodies'
+struct HelpFaces
+{
+    bool (*takes)(uint32_t draw);
+    bool (*room)(int32_t faces);        // whether so many commands fit, past those made
+    uint32_t (*back)(uint32_t draw);    // FaceSet.back, in bytes
+    void (*faces)(const uint16_t* draws, int32_t count);    // made, from the last of them to the first
+    volatile uint32_t* left;            // the first draw it has, for the master (uncached)
+    const volatile uint32_t* made;      // the draws the master has projected, from the first on (uncached)
+};
+void verticesHelp(uint32_t count, uint32_t &wait, const HelpFaces &own);
 
 // A draw's flags (DrawScene.flags, render.cpp's call's). FACE_WOBBLE: its
 // mesh lies across the water's surface from the camera, and wobbles as the

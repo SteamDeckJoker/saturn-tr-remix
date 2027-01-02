@@ -635,6 +635,7 @@ void screenShow(const char* name, int32_t width)
     gShownName = name;
     gShownWidth = width;
     gPicture = true;
+    gOverlay = false;       // what it showed is gone
     showLayers();
     fade(FADE_PICTURE, 0, 30);
     crashLogShow();
@@ -713,6 +714,7 @@ void screenCapture(void* scratch, uint32_t scratchSize)
     // the picture in place of the frame on the screen, which is the same,
     // till the frames come back over it
     gPicture = true;
+    gOverlay = false;
     showLayers();
     hideFrames();
     fade(FADE_PICTURE, PICTURE_DIM, 15);
@@ -795,6 +797,7 @@ volatile uint16_t* screenBlank()
     }
 
     gPicture = true;
+    gOverlay = false;
     showLayers();
     return (volatile uint16_t*)VDP2_VRAM;
 }

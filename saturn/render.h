@@ -24,6 +24,8 @@ void renderNextWait();
 // That stays till a frame comes a field later, which shows; in step, VDP1's done before the master has anything to
 // wait for. So only when the waits leave a frame no time to spare.
 bool renderTickSlip();
+// The frames from the next on come on screen so many fields after the one before at the least (system.h vdp1Fields).
+void renderFields(uint32 fields);
 void renderTickCame();      // as the tick comes: notes whether VDP1 is still drawing the last list
 void renderWalkAhead(Room* cameraRoom);
 void renderWalkAheadSeen(Room* cameraRoom);   // from the room the eye is in, when that isn't the camera's

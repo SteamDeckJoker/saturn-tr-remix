@@ -2629,7 +2629,7 @@ static void shimmersBag(int32_t pieces)
     }
 }
 
-LEVEL_START void facesShimmersInit(uint32_t vram, const uint8_t* art)
+LEVEL_START_LOW void facesShimmersInit(uint32_t vram, const uint8_t* art)
 {
     // the frame's area of a square sector at depth z from a height h is 1024^2 F^2 h / z^3, F^2 about
     // 210 x 256; sectors owe one lit shimmer for so many pixels, and more so as they go off into the distance

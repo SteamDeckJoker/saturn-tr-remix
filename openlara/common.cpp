@@ -17,7 +17,10 @@ EWRAM_DATA uint8 gPs1ColoursWanted = START_LIGHTING;    // till a saved game's i
 EWRAM_DATA uint8 gPs1Colours;
 EWRAM_DATA uint8 gLara2Wanted = 1;
 EWRAM_DATA uint8 gLara2;
-EWRAM_DATA uint8 gAutoTarget = 1;
+#ifndef START_AUTO
+#define START_AUTO 1        // a test's build may start with retail's Manual Change (0), as the host's replays are made
+#endif
+EWRAM_DATA uint8 gAutoTarget = START_AUTO;
 EWRAM_DATA uint8 gShadowsOriginal;
 #ifndef START_TALL
 #define START_TALL 0        // the original's 224 lines; a test's build may start at 240 (1)
@@ -31,7 +34,15 @@ EWRAM_DATA uint8 gWidescreen = START_WIDE;
 #define START_REVERB 1      // a test's build may start without (0)
 #endif
 EWRAM_DATA uint8 gReverb = START_REVERB;
-EWRAM_DATA uint8 gGraphicsChanged;
+#ifndef START_FPS60
+#define START_FPS60 1       // a test's build may start at 30 (0)
+#endif
+EWRAM_DATA uint8 gFps60 = START_FPS60;
+#ifndef START_READOUT
+#define START_READOUT 0     // a test's build may start with the readout (1)
+#endif
+EWRAM_DATA uint8 gShowFps = START_READOUT;
+EWRAM_DATA uint16 gGraphicsChanged;
 EWRAM_DATA SaveFile gSaveFile;
 
 EWRAM_DATA int32 gCurTrack;

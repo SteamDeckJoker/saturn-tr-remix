@@ -26,6 +26,7 @@
 #include "slave.h"
 #include "system.h"
 #include "trace.h"
+#include "readout.h"
 #include "tween.h"
 #include "vram.h"
 
@@ -2653,6 +2654,12 @@ __attribute__((noinline, section(".unpause"))) static Room* roomSeenNext(Room* r
 }
 
 bool gListPending;
+static uint32 gFrameFields = 2, gListFields = 2;    // vdp1Fields, the frame's and the pending list's
+
+void renderFields(uint32 fields)
+{
+    gFrameFields = fields;
+}
 static bool gListResume;        // and the item textures leave the cache with it
 static int32_t gBias;           // the frame plan's, from the frames before (frame.h frameRun)
 #define BIAS_MAX    500000      // cycles: past what the plan can move, it would only take long to come back
@@ -2961,6 +2968,7 @@ static void listUpload()
         vdp1OpeningPolygonNext();
     }
     planeListPlot(vdp1Plots() + 1);
+    vdp1Fields(gListFields);
     vdp1Plot();
     gListPending = false;
 
@@ -2983,7 +2991,9 @@ static void listUploadWaiting()
 {
     uint32 waitStart = timerTicks();
     traceBeginAt(TRACE_MASTER, waitStart, TR_VDP1_WAIT);
-    vdp1WaitDrawn();
+    while (!vdp1Drawn()) {
+        readoutIdle();
+    }
     uint32 waitEnd = timerTicks();
     gStats.waitTicks += (waitEnd - waitStart) & 0xFFFF;
     traceEndAt(TRACE_MASTER, waitEnd, TR_VDP1_WAIT);
@@ -3320,6 +3330,7 @@ void flush_c()
     // the inventory's frames and the one after go up at once, as the cache
     // changes hands; the scene to go behind it too, held till it's copied
     gListPending = true;
+    gListFields = gFrameFields;
     planeListMade();
     if (gCapture) {
         vdp1Hold();

@@ -6,7 +6,7 @@ ENTRY(start)
 MEMORY
 {
     HWRAM (rwx) : ORIGIN = 0x06004000, LENGTH = 0x000FC000
-    LWCODE (rwx) : ORIGIN = 0x002FF700, LENGTH = 0x800      /* common.h LOW_CODE_BYTES, under the trace's header */
+    LWCODE (rwx) : ORIGIN = 0x002FE500, LENGTH = 0x1A00     /* common.h LOW_CODE_BYTES, under the trace's header */
 }
 
 SECTIONS
@@ -78,6 +78,7 @@ SECTIONS
         *(.itemsight)                    /* openlara/item.h floorHides: no code that runs each frame moved */
         *(.blockdraw)                    /* push blocks' own (renderer/blocks.cpp, saturn/blocks.cpp): after the
                                             code every frame runs, which they don't move */
+        *(.slavefaces)                   /* the slave's share of the draws' faces (renderer/frame.cpp) */
         *(.slivers)                      /* room faces seen at a low angle, as two triangles (renderer/facesroom.s) */
         *(.eggstill)                     /* a waiting mutant egg's one mesh (saturn/render.cpp itemDrawn) */
         *(.unpause)                      /* the inventory's opening and closing (saturn/render.cpp): moves nothing */
@@ -113,7 +114,7 @@ SECTIONS
         __resfix_end = .;
     } > HWRAM
 
-    /* Code that only the inventory runs, in low work RAM: slower to fetch, and there is room. The BIOS loads it where
+    /* Code that only the inventory runs, or a level's load, in low work RAM: slower to fetch, and there is room. The BIOS loads it where
        .bss starts, and it is moved before anything uses that (os.cpp lowCodeMove) */
     .lowcode : AT(__resfix_end) {
         __low_code_start = .;
