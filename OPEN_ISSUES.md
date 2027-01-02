@@ -497,9 +497,36 @@ shimmers shrink; 286 low detail for a frame after the inventory; 379 the Folly g
   the 1st percentile: main 5.5 ms, branch before 3.5, now 4.0.
 
 ### 438. The slave could build the faces of the objects it projects
-*Kind: speed · Size: estimated 3-4 ms of the master at Midas's garden passage, not built; +5.1 KB of RAM ·
-Fix: medium, parked*
+*Kind: speed · Size: 1.6 ms of the master at Midas's garden passage (Mednafen), high work RAM +16 bytes · Built
+2027-01-02 in the SteamDeckJoker fork (branch `claude/project-thread-w2nn5u`), not yet on a Saturn*
 
+- **Built 2027-01-02, without a table of its own.** The slave makes the faces of the draws it claims into the rooms'
+  list, its own already, in the slots the rooms left; `slaveLink` (renderer/frame.cpp) then puts each bucket's new
+  chain behind what the bucket had, so the draws keep the order the master's list would give them. Each command names
+  its bucket in its last half word, which VDP1 doesn't read (facesmesh.s LINK).
+  - A mesh joined to its parent has corners on vertices of draws before its own (`FaceSet.back`), and the slave goes
+    from the last draw down: those draws, and a body's, are made as a group once all are projected (`verticesHelp`).
+  - The master passes over the slave's draws without waiting, and waits once, at its end. The slave begins a group only
+    while the master has as much left before it (`helpPays`); without that, 2.0 ms of waiting at `valley-plants`.
+  - Left to the master, with all draws before them: what the hints move, what wobbles or has a waterline, what is drawn
+    on top; and all of a cutscene's.
+  - High work RAM: LEVEL7B had 2,112 bytes left and the code takes 2.2 KB, in steps of 1 KB (`.rodata`'s alignment): it
+    didn't load ("HIGHRAM"). Four functions of a level's load went to low work RAM for it (`LEVEL_START_LOW`,
+    `LOW_CODE_BYTES` 2 KB more): 2,096 left.
+  - Mednafen 1.29 with the whole cache modelled and the CPUs slowed to the Saturn's, 150 frames, before -> after, ms:
+
+    | spot | master's work | master waits for the slave | master, slave wait for the bus |
+    |---|---|---|---|
+    | `zoo` | 28.54 -> 26.81 | 0.39 -> 0.36 | 2.91, 2.13 -> 3.59, 2.51 |
+    | `zoo-dinos` | 29.38 -> 28.00 | 0.35 -> 0.34 | 3.06, 2.22 -> 3.50, 2.48 |
+    | `midas-passage` | 26.00 -> 24.41 | 0.35 -> 0.33 | 2.85, 2.00 -> 3.43, 2.36 |
+    | `cistern-steps` | 15.91 -> 15.74 | 0.35 -> 0.34 | 2.33, 1.77 -> 2.45, 1.80 |
+    | `khamoon-four` | 18.35 -> 18.49 | 0.33 -> 0.32 | 2.16, 1.60 -> 2.25, 1.64 |
+    | `cistern-balcony` | 32.58 -> 32.61 | 0.40 -> 0.35 | 4.07, 3.03 -> 4.10, 3.02 |
+
+    The pictures are the same to the pixel but at `zoo-dinos` (38 pixels of Lara, breathing a tick apart). The balcony
+    gains nothing: the slave has 29 ms of its own there.
+- What follows was written before it was built.
 - Parked 2026-12-15, the user's call: RAM is tight. Kept as a speedup for later.
 - Where things stand (branch `midas-garden`, f66cdec, issue 437): the slave projects the objects' vertices from
   the draw list's last draw back while the master works from the first on; whichever CPU gets to a draw first

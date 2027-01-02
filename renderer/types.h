@@ -22,6 +22,8 @@ extern uint16_t divTable[];
 
 // What runs once as a level starts, for size: high work RAM it leaves is the level's
 #define LEVEL_START __attribute__((optimize("Os")))
+// ... and apart from it, in low work RAM (saturn.ld .lowcode): high work RAM is short, the Cistern flooded (LEVEL7B) the most.
+#define LEVEL_START_LOW __attribute__((section(".lowcode"), noinline, optimize("Os")))
 
 namespace render {
 
