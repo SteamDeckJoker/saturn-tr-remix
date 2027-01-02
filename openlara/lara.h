@@ -3740,21 +3740,9 @@ struct Lara : ItemObj
         point.room = target->room;
     }
 
-    void weaponTrackTargets()
+    // where a target is from her torso's height and her heading; false if walls hide it
+    bool weaponAimAt(ItemObj* target, vec3s &angleAim)
     {
-        ExtraInfoLara::Arm &arm = extraL->armR;
-
-        // a target is held until Action is let go (retail's LaraTargetInfo
-        // 0601f838 has no hit point test), or with Auto Change dead,
-        // until weaponUpdateTargets finds the next
-        if (!arm.target)
-        {
-            extraL->armR.aim = extraL->armL.aim = false;
-            return;
-        }
-
-        const WeaponParams &params = weaponParams[extraL->weapon];
-
         Location from;
         from.pos.x = pos.x;
         from.pos.y = pos.y - LARA_AIM_HEIGHT;
@@ -3762,29 +3750,77 @@ struct Lara : ItemObj
         from.room = room;
 
         Location to;
-        weaponGetAimPoint(arm.target, to);
+        weaponGetAimPoint(target, to);
 
         vec3i dir = to.pos - from.pos;
-        vec3s angleAim;
 
         anglesFromVector(dir.x, dir.y, dir.z, angleAim.x, angleAim.y);
 
         angleAim.x -= angle.x;
         angleAim.y -= angle.y;
 
-        if (trace(from, to))
+        return trace(from, to);
+    }
+
+    // an arm locks on ahead of her and keeps the lock as far as it reaches
+    // (retail's LaraTargetInfo, 0601f838); the left one reaches as the right mirrored
+    void weaponLockArm(ExtraInfoLara::Arm &arm, bool seen, const vec3s &angleAim)
+    {
+        const WeaponParams &params = weaponParams[extraL->weapon];
+        int32 y = (&arm == &extraL->armR) ? angleAim.y : -angleAim.y;
+
+        arm.aim = seen && ((abs(angleAim.x) <= params.aimX && abs(angleAim.y) <= params.aimY) ||
+            (arm.aim && abs(angleAim.x) <= params.armX && y >= params.armMinY && y <= params.armMaxY));
+        arm.angleAim = angleAim;
+    }
+
+    void weaponTrackTargets()
+    {
+        ExtraInfoLara::Arm &R = extraL->armR;
+        ExtraInfoLara::Arm &L = extraL->armL;
+
+        // a target is held until Action is let go (retail's LaraTargetInfo
+        // 0601f838 has no hit point test), or with Auto Change dead,
+        // until weaponUpdateTargets finds the next
+        if (!R.target)
         {
-            if (abs(angleAim.x) <= params.aimX && abs(angleAim.y) <= params.aimY) {
-                extraL->armR.aim = extraL->armL.aim = true;
-            } else {
-                extraL->armR.aim = extraL->armR.aim && (abs(angleAim.x) <= params.armX) && (angleAim.y >=  params.armMinY) && (angleAim.y <=  params.armMaxY);
-                extraL->armL.aim = extraL->armL.aim && (abs(angleAim.x) <= params.armX) && (angleAim.y >= -params.armMaxY) && (angleAim.y <= -params.armMinY);
-            }
-        } else {
-            extraL->armR.aim = extraL->armL.aim = false;
+            R.aim = L.aim = false;
+            return;
         }
 
-        extraL->armR.angleAim = extraL->armL.angleAim = angleAim;
+        vec3s aimR;
+        bool seenR = weaponAimAt(R.target, aimR);
+
+        if (L.target == R.target)
+        {
+            weaponLockArm(R, seenR, aimR);
+            weaponLockArm(L, seenR, aimR);
+            return;
+        }
+
+        vec3s aimL;
+        bool seenL = weaponAimAt(L.target, aimL);
+
+        // the arms don't cross: once the left's target is clearly right of the right's, they change over
+        if (aimL.y > aimR.y + ANGLE(10))
+        {
+            swap(R.target, L.target);
+            swap(aimR, aimL);
+            swap(seenR, seenL);
+        }
+
+        weaponLockArm(R, seenR, aimR);
+        weaponLockArm(L, seenL, aimL);
+
+        // an arm that can't aim at its own helps the other with its; if neither can, both wait for the one
+        // further ahead
+        if (!R.aim && (L.aim || abs(aimL.y) < abs(aimR.y))) {
+            R.target = L.target;
+            weaponLockArm(R, seenL, aimL);
+        } else if (!L.aim) {
+            L.target = R.target;
+            weaponLockArm(L, seenR, aimR);
+        }
     }
 
     // retail's LaraGetNewTarget (0601f9f4): of those in reach of her torso, the
@@ -3847,6 +3883,47 @@ struct Lara : ItemObj
         } while ((item = item->nextActive) != NULL);
     }
 
+    // both arms on one live enemy: the next nearest ahead of her is the other arm's, as in OpenLara's PC version
+    // (none over four times as far as the first)
+    void weaponFindSecond()
+    {
+        ExtraInfoLara::Arm &R = extraL->armR;
+        ExtraInfoLara::Arm &L = extraL->armL;
+
+        const WeaponParams &params = weaponParams[extraL->weapon];
+
+        vec3i d = R.target->pos - pos;
+        int32 range = X_MIN(int32(params.range), phd_sqrt(X_SQR(d.x) + X_SQR(d.y) + X_SQR(d.z)) * 4);
+        int32 best = X_SQR(range);
+
+        for (ItemObj* item = ItemObj::sFirstActive; item; item = item->nextActive)
+        {
+            if (item == R.target || item->health <= 0)
+                continue;
+
+            if ((item->flags & ITEM_FLAG_STATUS) != ITEM_FLAG_STATUS_ACTIVE)
+                continue;
+
+            d = item->pos - pos;
+
+            if (abs(d.x) >= range || abs(d.y) >= range || abs(d.z) >= range)
+                continue;
+
+            int32 dist = X_SQR(d.x) + X_SQR(d.y) + X_SQR(d.z);
+
+            if (dist >= best)
+                continue;
+
+            vec3s angleAim;
+
+            if (!weaponAimAt(item, angleAim) || abs(angleAim.x) > params.aimX || abs(angleAim.y) > params.aimY)
+                continue;
+
+            best = dist;
+            L.target = item;    // weaponTrackTargets sorts out which arm is whose
+        }
+    }
+
     void weaponUpdateTargets()
     {
         if (input & IN_ACTION) {
@@ -3860,13 +3937,29 @@ struct Lara : ItemObj
         // still held, as in TR2, if Targeting is Auto Change (retail Saturn's keeps
         // it until Action is let go, issue 54, as Manual Change does, and the
         // demos, recorded so); with none in reach it stays the target, as retail's
-        if (extraL->armR.target == NULL || (gAutoTarget && !gDemo && extraL->armR.target->health <= 0)) {
+        const bool autoTarget = gAutoTarget && !gDemo;
+        ExtraInfoLara::Arm &R = extraL->armR;
+        ExtraInfoLara::Arm &L = extraL->armL;
+
+        // Auto Change gives each pistol a target of its own; where one's is dead or gone, the other's is both's
+        const bool two = autoTarget && extraL->weapon < WEAPON_SHOTGUN && (input & IN_ACTION);
+        if (two && L.target && L.target->health > 0 && (!R.target || R.target->health <= 0)) {
+            R.target = L.target;
+        }
+
+        if (R.target == NULL || (autoTarget && R.target->health <= 0)) {
             weaponFindTargets();
         }
 
-        weaponTrackTargets();
+        if (!two || !L.target || L.target->health <= 0) {
+            L.target = R.target;
+        }
 
-        extraL->armL.target = extraL->armR.target;
+        if (two && R.target && R.target == L.target && R.target->health > 0) {
+            weaponFindSecond();
+        }
+
+        weaponTrackTargets();
     }
 
     void updateWeapon()
