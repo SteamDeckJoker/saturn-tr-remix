@@ -180,6 +180,11 @@ static void soundStart()
         SCSP_SLOT(s, 0) = 0;
     }
     SCSP_SLOT(0, 0) = KYONEX;
+    // the room reverb's DSP program off (sound.cpp reverbInit, which sndInit runs again after the video): it goes on
+    // writing its delay lines, which lie in the last 16 KB of the packed sound's ring
+    for (int32_t i = 0; i < 0x200; i++) {
+        SCSP_REG(0x800 + i * 2) = 0;
+    }
     volatile uint16_t* ram = soundWord(0);
     const uint16_t* image = (const uint16_t*)fmvsound_m68k;
     for (uint32_t i = 0; i < FMVSOUND_M68K_SIZE / 2; i++) {
