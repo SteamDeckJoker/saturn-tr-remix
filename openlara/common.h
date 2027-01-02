@@ -2906,7 +2906,7 @@ extern uint8 gWidescreen;           // its Aspect Ratio: a view for a 16:9 scree
 extern uint8 gReverb;               // its Reverberation: the sounds echo by the size of the camera's room (saturn/sound.cpp)
 // the Graphics items changed since power-on (GRAPHICS_VISUAL, ...): a load keeps the player's choice for those
 // and takes the saved game's for the rest
-extern uint8 gFps60;                // its Frame Cap: 60 a second where a frame is done in a field (saturn/main.cpp), else 30
+extern uint8 gFps60;                // its Frame Cap 30fps: 1 Off, each frame as soon as the last is done (saturn/main.cpp), 0 On
 extern uint16 gGraphicsChanged;
 enum { GRAPHICS_VISUAL = 1, GRAPHICS_SHADOWS = 2, GRAPHICS_RESOLUTION = 4, GRAPHICS_APPEARANCE = 8, GRAPHICS_TARGETING = 16, GRAPHICS_ASPECT = 32, GRAPHICS_REVERB = 64,
        GRAPHICS_FPS60 = 128 };
@@ -2976,6 +2976,7 @@ extern int16 gViewRotation[9];
 extern int32 gRandTable[MAX_RAND_TABLE];
 extern int32 gCaustics[MAX_CAUSTICS];
 extern int32 gCausticsFrame;
+extern bool gTickNew;      // the frame drawn has a tick of its own: not 60 fps' second of a tick (saturn/render.cpp clear)
 
 
 extern Room rooms[MAX_ROOMS];

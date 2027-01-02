@@ -3410,6 +3410,14 @@ void flush_c()
 void clear()
 {
     gDrawStart = timerTicks();
+
+    // what goes on a step a frame goes on with the ticks at 60 fps, as at 30
+    static int32 ticked;
+    gTickNew = gCausticsFrame != ticked;
+    ticked = gCausticsFrame;
+    if (gTickNew) {
+        ++*uncached(&render::gShimmerFrame);
+    }
 }
 
 // --- the frame's lines --------------------------------------------------------

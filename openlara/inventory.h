@@ -2181,7 +2181,7 @@ struct Inventory
             case STR_OPT_DETAIL_SHADOWS:    return opt.value ? "Original" : "Mesh";
             case STR_OPT_RESOLUTION:        return opt.value ? "240p" : "Original 224p";
             case STR_OPT_ASPECT:            return opt.value ? "16:9" : "4:3";
-            case STR_OPT_FRAME_CAP:        return opt.value ? "60 fps" : "30 fps";
+            case STR_OPT_FRAME_CAP:        return STR[opt.value ? STR_OFF : STR_ON];     // its value is gFps60
             case STR_REVERBERATION:         return STR[opt.value ? STR_ON : STR_OFF];
             case STR_OPT_DETAIL_VISUAL:     return VISUAL[opt.value];
             case STR_OPT_DETAIL_APPEARANCE: return opt.value ? "Tomb Raider II" : "Tomb Raider";

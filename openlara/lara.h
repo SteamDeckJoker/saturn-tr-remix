@@ -4291,11 +4291,11 @@ struct Lara : ItemObj
         }
 
         // a flash turns afresh each frame it's drawn (retail's DrawGunFlash,
-        // 06013d5c)
-        if (extraL->armR.flash.timer) {
+        // 06013d5c), at 60 fps each tick
+        if (extraL->armR.flash.timer && gTickNew) {
             extraL->armR.flash.angle = int16(rand_view() << 1);
         }
-        if (extraL->armL.flash.timer) {
+        if (extraL->armL.flash.timer && gTickNew) {
             extraL->armL.flash.angle = int16(rand_view() << 1);
         }
 

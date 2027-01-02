@@ -116,7 +116,7 @@ ifdef START_TALL
 CFLAGS  += -DSTART_TALL=$(START_TALL)     # testing: the Resolution choice at the start, 1 the 240 lines
 endif
 ifdef START_FPS60
-CFLAGS  += -DSTART_FPS60=$(START_FPS60)   # testing: the Frame Cap choice at the start, 0 30 fps
+CFLAGS  += -DSTART_FPS60=$(START_FPS60)   # testing: Frame Cap 30fps at the start, 0 On, 1 Off
 endif
 ifdef START_AUTO
 CFLAGS  += -DSTART_AUTO=$(START_AUTO)     # testing: Targeting at the start, 0 Manual Change

@@ -35,7 +35,7 @@ EWRAM_DATA uint8 gWidescreen = START_WIDE;
 #endif
 EWRAM_DATA uint8 gReverb = START_REVERB;
 #ifndef START_FPS60
-#define START_FPS60 1       // a test's build may start at 30 (0)
+#define START_FPS60 0       // Frame Cap 30fps On; a test's build may start with it Off (1)
 #endif
 EWRAM_DATA uint8 gFps60 = START_FPS60;
 EWRAM_DATA uint16 gGraphicsChanged;
@@ -55,6 +55,7 @@ int16 gViewRotation[9];
 int32 gRandTable[MAX_RAND_TABLE];
 int32 gCaustics[MAX_CAUSTICS];
 int32 gCausticsFrame;
+bool gTickNew = true;
 
 EWRAM_DATA const char* const* STR = STR_EN;
 
