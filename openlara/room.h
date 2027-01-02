@@ -784,7 +784,7 @@ void checkCamera(const FloorData* fd, Camera* camera)
 
 void checkTrigger(const FloorData* fd, ItemObj* lara)
 {
-    if (!fd)
+    if (!fd || gMuseum >= 0)    // (the creature museum's levels sleep)
         return;
 
     if (FD_FLOOR_TYPE(*fd) == FLOOR_TYPE_LAVA)

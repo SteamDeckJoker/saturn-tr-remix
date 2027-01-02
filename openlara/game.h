@@ -9,6 +9,7 @@
 #include "nav.h"
 #include "level.h"
 #include "inventory.h"
+#include "museum.h"
 
 EWRAM_DATA LevelID gNextLevel = LVL_MAX;
 EWRAM_DATA uint32 gLevelStarts;     // levels, saves and cutscenes started: the clock restarts after each
@@ -275,6 +276,14 @@ uint8 gFinished;    // the game has been finished: by a save read or in this sit
 #endif
 LEVEL_LOW void nextLevel(LevelID next)
 {
+    if (gMuseum >= 0)
+    {
+        if (next == LVL_TR1_TITLE) {
+            gameStartLevel(next);
+        }
+        return;     // (Larson's death ends a level)
+    }
+
     // a level's end: what she takes into the next level she plays (retail's
     // CreateStartInfo, past the cutscene between), which is reached now; her
     // position saved before is behind her (retail clears start[21]). Coming
@@ -350,6 +359,7 @@ void startInfoModify(LevelID id);   // inventory.h (not in common.h: the packer 
 
 void gameStartLevel(LevelID id)
 {
+    gMuseum = -1;       // (museumStart sets it again)
     if (gProgress.bonus && isPlayLevel(id)) {
         startInfoModify(id);
     }
@@ -812,8 +822,24 @@ void startLevel(LevelID id)
     sndStop();
     sndFreeSamples();
 
+    // the creature museum's Lara has no gun, and what the progress has of its level stays as it was
+    const bool museum = gMuseum >= 0;
+    StartInfo &start = gProgress.starts[id];
+    const StartInfo kept = start;
+    if (museum)
+    {
+        memset(&start, 0, sizeof(start));
+        start.gun = WEAPON_NONE;
+    }
+
     const void* data = osLoadLevel(id);
     gameLoadLevel(data);
+
+    if (museum)
+    {
+        start = kept;
+        museumLevel();
+    }
 
     if (id == LVL_TR1_TITLE)
     {
@@ -881,6 +907,9 @@ void updateItems()
             if (players[i]) {
                 players[i]->update();
             }
+        }
+        if (museumOpen()) {
+            museumUpdate();
         }
     }
 }
@@ -1106,7 +1135,10 @@ void gameRender()
                 }
             #endif
 
-                if (players[i])
+                if (museumOpen()) {
+                    museumDraw();
+                }
+                else if (players[i])
                 {
                     drawHUD(players[i]);
                 }

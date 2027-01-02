@@ -1803,6 +1803,9 @@ struct ExtraInfoEnemy
 // borrowed from the renderer at each use (saturn/backup.cpp).
 #define SAVE_AREA_ADDR      (LOW_RAM_TOP - ENEMIES_EXTRA_BYTES - SAVEGAME_SIZE)
 #define LOW_LEVEL_TOP       SAVE_AREA_ADDR
+// The creature museum's code and tables (museum.h), at the end of what a level loaded for it may take; the linker's too
+#define MUSEUM_ADDR         0x002F7000
+#define MUSEUM_BYTES        0x1400
 
 struct ItemObj
 {
@@ -2539,6 +2542,7 @@ enum StringID {
     , STR_EXTRA
     , STR_CHAPTER_TR1
     , STR_CHAPTER_UNFINISHED
+    , STR_MUSEUM
 // detail options
     , STR_SELECT_DETAIL
     , STR_OPT_DETAIL_GAMMA
@@ -3384,6 +3388,11 @@ void osGameComplete();
 void osDrawDebug(); // the platform's debug menu and lines, and the fps counter, over the game
 #endif
 void osSetGamma(int32 gamma);   // the screen's colour offsets on gGamma
+enum { MUSEUM_KEYS = IN_STEP_LEFT | IN_STEP_RIGHT | IN_WEAPON };
+extern uint32 gMuseumKeys;      // of Lara's input, those the museum takes (lara.h updateInput)
+void museumStart(int32 index, LevelID id);  // the museum at a piece of it, whose level this is, loaded
+extern bool gMuseumHere;        // the disc has the museum's file (looked up as the title loads)
+extern int8 gMuseum;            // the piece of the creature museum shown (museum.h), or -1: a game
 extern bool gExpansion;         // the disc has the levels of Unfinished Business (looked up as the title loads)
 int32 osPs1Colours();           // the most gPs1Colours can be with this disc's levels
 inline int32 visualWanted()     // gPs1ColoursWanted as this disc has it: without the remaster's levels, Remix's in the same light

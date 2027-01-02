@@ -10,6 +10,12 @@ EWRAM_DATA TargetInfo tinfo;
 
 EWRAM_DATA int32 gGamma;
 EWRAM_DATA int32 gControlMethod;
+uint32 gMuseumKeys;
+#ifdef START_MUSEUM
+int8 gMuseum = START_MUSEUM;    // testing: the boot in the creature museum, at this piece
+#else
+int8 gMuseum = -1;
+#endif
 #ifndef START_LIGHTING
 #define START_LIGHTING 1    // Remix, where the disc has it; a test's build may start at Original (0) Remix+ (2), Remaster (3) or Remaster+ (4)
 #endif

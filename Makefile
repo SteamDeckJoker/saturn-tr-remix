@@ -109,6 +109,9 @@ HUE_ROWS ?= 1
 ifeq ($(HUE_ROWS),1)
 CFLAGS  += -DHUE_ROWS -Wa,--defsym,HUE_ROWS=1
 endif
+ifdef START_MUSEUM
+CFLAGS  += -DSTART_MUSEUM=$(START_MUSEUM) # testing: the boot in the creature museum at this piece (with START_LEVEL: its level)
+endif
 ifdef START_WIDE
 CFLAGS  += -DSTART_WIDE=$(START_WIDE)     # testing: the Aspect Ratio choice at the start, 1 16:9
 endif
@@ -420,7 +423,11 @@ $(BUILD)/obj/saturn/main.cpp.o: $(BUILD)/gen/replay.h
 endif
 
 %/0MAIN.BIN: %/0MAIN.elf
-	$(OBJCOPY) -O binary $< $@
+	$(OBJCOPY) -O binary -R .museum $< $@
+
+# the creature museum's code, out of the same link: a disc's must be the one of its 0MAIN.BIN (openlara/museum.h)
+%/MUSEUM.BIN: %/0MAIN.elf
+	$(OBJCOPY) -O binary -j .museum $< $@
 
 ifeq ($(MEASURE),1)
 MEASURE_LEVEL ?= LVL_TR1_1
@@ -508,6 +515,7 @@ GAME_DISC += $(foreach d,$(DEMOS),DEMODATA/$(d).DEM=$(DISC)/files/DEMODATA/$(d).
 ifndef NO_LEVEL_STARTS
 GAME_DISC += DATA/STARTS.DAT=build/data/STARTS.DAT
 endif
+GAME_DISC += DATA/MUSEUM.BIN=$(BUILD)/MUSEUM.BIN
 build/data/STARTS.DAT: saturn/levelstarts.txt tools/levelstarts.py
 	@mkdir -p $(@D)
 	$(PY) tools/levelstarts.py pack $< $@

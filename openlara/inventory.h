@@ -1493,6 +1493,8 @@ struct Inventory
                 }
 #endif
                 startFresh(listOpen ? LevelID(options[optionIndex].value) : LVL_TR1_1);
+            } else if (gMuseum >= 0) {
+                museumStart(gMuseum, gLevelID);
             } else {
                 gameStartLevel(gLevelID);
             }
@@ -1504,12 +1506,15 @@ struct Inventory
                 initExtraList();
                 return;
             }
-            if (listHeading == STR_EXTRA) {     // a new extra: another value here
+            if (listHeading != STR_EXTRA) {
+                startFresh(LevelID(options[optionIndex].value));
+            } else if (options[optionIndex].value) {    // a new extra: another value here
+                museumStart(0, LVL_TR1_1);
+            } else {
                 initOptions();
                 initStartList();
                 return;
             }
-            startFresh(LevelID(options[optionIndex].value));
         }
 #endif
         else
@@ -1608,6 +1613,9 @@ struct Inventory
         listOpen = true;
         listHeading = STR_EXTRA;
         OPTION(OPT_BUTTON, STR_SELECT_LEVEL, 0);
+        if (gMuseumHere) {
+            OPTION(OPT_BUTTON, STR_MUSEUM, 1);
+        }
     }
 
     // Extra's Select Level: any play level as the playtest bot reached it in its
