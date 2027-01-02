@@ -11,6 +11,7 @@ extern Lara* players[MAX_PLAYERS];
 #define CUT_PLACE   640     // what goes further in a tick is put there, not moved: drawn where it is
 #define CUT_ANGLE   0x1800
 #define TWEEN_LOW_KEPT  (8 * 1024)  // left for the rooms' changeable sectors (gameLoadLevel)
+#define NOTES_MADE      48      // items made in play: shots' flashes, splashes, darts
 #define CUT_ANIM    180     // a new animation with a move of its own (a climb's end): place and pose go together
 
 struct TweenNote
@@ -23,6 +24,7 @@ struct TweenNote
 
 bool gTweenOn;
 static TweenNote* gNotes;
+static uint32 gNoteCount;       // the level's own items and as many made as it plays: those past them are drawn as they are
 static uint16 gNoteTick;
 static int32 gPart = 5, gParts = 5;     // the frame is drawn this far of the way, in parts of it: fifths, or halves
 static struct { vec3s head, torso, armR, armL; } gLaraNote;
@@ -60,10 +62,11 @@ static int32 farthest(const vec3i &a, const vec3i &b)
 TWEEN_CODE void tweenLevel()
 {
     // (at 60 Hz only 60 fps needs them: a level without the room stays at 30)
-    const uint32 bytes = MAX_ITEMS * sizeof(TweenNote);
+    gNoteCount = X_MIN(level.itemsCount + NOTES_MADE, MAX_ITEMS);
+    const uint32 bytes = gNoteCount * sizeof(TweenNote);
     gNotes = gPal || osLowLeft() >= bytes + TWEEN_LOW_KEPT ? (TweenNote*)osLowAlloc(bytes) : nullptr;
     if (gNotes) {
-        memset(gNotes, 0, MAX_ITEMS * sizeof(TweenNote));
+        memset(gNotes, 0, gNoteCount * sizeof(TweenNote));
     }
     gNoteTick = 0;
     gTweenOn = false;
@@ -108,6 +111,8 @@ TWEEN_CODE void tweenBegin()
 
 static void noteItem(const ItemObj* item)
 {
+    if (uint32(item - items) >= gNoteCount)
+        return;
     TweenNote &n = gNotes[item - items];
     n.pos = item->pos;
     n.angle = item->angle;
@@ -175,7 +180,7 @@ TWEEN_CODE void tweenView()
 // is drawn wholly as it was or as it is, whichever is nearer.
 static const TweenNote* noteOf(uint32 index, bool &nearest)
 {
-    if (index >= MAX_ITEMS || !gNotes)
+    if (!gNotes || index >= gNoteCount)
         return nullptr;
     const TweenNote &n = gNotes[index];
     if (!n.tick || n.tick != gNoteTick)
