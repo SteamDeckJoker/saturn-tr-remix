@@ -1074,10 +1074,11 @@ int main(int argc, char** argv)
         {
             const ExtraInfoLara* e = players[0]->extraL;
             int32 base = level.anims[level.models[ITEM_LARA_PISTOLS].animIndex].frameBegin;
-            printf("     arms %d: R frame %d lock %d y %d x %d  L frame %d lock %d y %d x %d  target %d gun %d\n", tick,
+            printf("     arms %d: R frame %d lock %d y %d x %d  L frame %d lock %d y %d x %d  target %d %d gun %d\n", tick,
                    int32(level.anims[e->armR.animIndex].frameBegin + e->armR.frameIndex) - base, e->armR.aim, e->armR.angle.y,
                    e->armR.angle.x, int32(level.anims[e->armL.animIndex].frameBegin + e->armL.frameIndex) - base, e->armL.aim,
-                   e->armL.angle.y, e->armL.angle.x, e->armR.target ? int32(e->armR.target - items) : -1, e->weaponState);
+                   e->armL.angle.y, e->armL.angle.x, e->armR.target ? int32(e->armR.target - items) : -1,
+                   e->armL.target ? int32(e->armL.target - items) : -1, e->weaponState);
         }
 
         // CAM=FIRST: from that tick on, the camera after each tick (as retail's
