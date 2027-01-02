@@ -3382,6 +3382,7 @@ void osGameComplete();
 void osDrawDebug(); // the platform's debug menu and lines, and the fps counter, over the game
 #endif
 void osSetGamma(int32 gamma);   // the screen's colour offsets on gGamma
+extern bool gExpansion;         // the disc has the levels of Unfinished Business (looked up as the title loads)
 int32 osPs1Colours();           // the most gPs1Colours can be with this disc's levels
 inline int32 visualWanted()     // gPs1ColoursWanted as this disc has it: without the remaster's levels, Remix's in the same light
 {

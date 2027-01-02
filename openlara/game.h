@@ -281,7 +281,10 @@ void nextLevel(LevelID next)
     // play level past any cutscene between (retail's level-complete
     // sequencer, 060163d8), or after the Pyramid before the ending; the
     // Mines' before its cutscene (statsBeforeCutscene)
-    if (next > gLevelID && next != LVL_LOAD && isPlayLevel(gLevelID) && gLevelID != LVL_TR1_GYM)
+    // Unfinished Business is two adventures of two levels, each ending at the title (its last level's next is LVL_LOAD)
+    const bool expansion = gLevelID > LVL_TR1_10C && next == gLevelID + 1;
+    const bool expansionEnd = expansion && (gLevelID == LVL_TR1_CAT || gLevelID == LVL_TR1_END2);
+    if (next > gLevelID && (next != LVL_LOAD || expansionEnd) && isPlayLevel(gLevelID) && gLevelID != LVL_TR1_GYM)
     {
         gLevelStats.time = gSaveGame.time;
         gLevelStats.kills = gSaveGame.kills;
@@ -302,7 +305,7 @@ void nextLevel(LevelID next)
         gSavePromptDue = true;
     }
 
-    if (next > gLevelID && next <= LVL_TR1_10C)
+    if (next > gLevelID && (next <= LVL_TR1_10C || (expansion && !expansionEnd)))
     {
         if (isPlayLevel(gLevelID) && gLevelID != LVL_TR1_GYM && players[0])
         {
@@ -317,7 +320,10 @@ void nextLevel(LevelID next)
     }
 
 #if defined(__SATURN__) // the Saturn has every level, and the ending
-    if (next > LVL_TR1_10C && next < LVL_LOAD)
+    if (expansionEnd) {
+        next = LVL_TR1_TITLE;
+    }
+    else if (next > LVL_TR1_10C && next < LVL_LOAD && gLevelID <= LVL_TR1_10C)
     {
         osGameComplete();
         next = LVL_TR1_TITLE;

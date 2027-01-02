@@ -161,6 +161,8 @@ void progressGraphics();    // game.h (not in common.h: the packer reads that, a
 void renderGlow(int32 x, int32 y, int32 width, int32 height, int32 glow, int32 z);
 void renderGlowEdge(int32 x, int32 y, int32 width, int32 height, int32 glow, int32 z);
 
+void startInfoModify(LevelID id);
+
 struct Inventory
 {
     InvSlot useSlot;
@@ -1477,7 +1479,9 @@ struct Inventory
                     return;
                 }
                 const LevelID id = LevelID(options[optionIndex].value);
-                if (id != LVL_TR1_1 && levelStartTake(id)) {
+                if (id > LVL_TR1_10C) {
+                    startExpansion(id);
+                } else if (id != LVL_TR1_1 && levelStartTake(id)) {
                     gameStartLevel(id);
                 } else
 #endif
@@ -1506,6 +1510,24 @@ struct Inventory
         return gFinished && page == INV_PAGE_TITLE && passportPage == PASSPORT_PAGE_RESTART && !listOpen;
     }
 
+    // A level of Unfinished Business, with the pistols alone; the game's own progress stays as saved
+    void startExpansion(LevelID id)
+    {
+        if (hasSave) {
+            gProgress = fileProgress;
+            progressGraphics();
+        } else {
+            startInfoNewGame();
+        }
+        StartInfo &s = gProgress.starts[id];
+        memset(&s, 0, sizeof(s));
+        s.gun = WEAPON_NONE;
+        startInfoModify(id);
+        s.available = 1;
+        gProgress.position = 0;
+        gameStartLevel(id);
+    }
+
     // New Game+: the bonus game from the Caves, the levels a finished game reached still reached
     void startNewPlus()
     {
@@ -1531,7 +1553,7 @@ struct Inventory
     void initStartList()
     {
         listOpen = true;
-        for (int32 id = LVL_TR1_1; id <= LVL_TR1_10C; id++)
+        for (int32 id = LVL_TR1_1; id <= (gExpansion ? LVL_TR1_END2 : LVL_TR1_10C); id++)
         {
             if (gLevelInfo[id].title != STR_EMPTY && id != LVL_TR1_CUT_1 && id != LVL_TR1_CUT_2 &&
                 id != LVL_TR1_CUT_3 && id != LVL_TR1_CUT_4) {
@@ -1548,7 +1570,7 @@ struct Inventory
         int32 chosen = -1;
         if (readSaveProgress(fileProgress, fileLevel))
         {
-            for (int32 id = LVL_TR1_1; id <= LVL_TR1_10C; id++)
+            for (int32 id = LVL_TR1_1; id <= (gExpansion ? LVL_TR1_END2 : LVL_TR1_10C); id++)
             {
                 if (fileProgress.starts[id].available && gLevelInfo[id].title != STR_EMPTY) {
                     OPTION(OPT_BUTTON, gLevelInfo[id].title, id);

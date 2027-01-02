@@ -495,11 +495,11 @@ void* osHighAlloc(uint32 bytes)
 // The level's path searches: in low work RAM, or what's spare of high work RAM where a big level leaves too little there
 // (gameLoadLevel).
 #define LOW_KEPT        (48 * 1024)     // left for the eased light, the bodies and the changeable sectors
-#define HIGH_KEPT       (88 * 1024)     // left for the renderer's (render.cpp renderLevelInit)
+#define HIGH_KEPT       (108 * 1024)    // left for the renderer's (render.cpp renderLevelInit)
 
 void* osCellsAlloc(uint32 bytes)
 {
-    if (osLowLeft() < bytes + LOW_KEPT && osHighLeft() >= bytes + HIGH_KEPT)
+    if (level.version == PKD_TIGHT && osLowLeft() < bytes + LOW_KEPT && osHighLeft() >= bytes + HIGH_KEPT)
         return osHighAlloc(bytes);
     return osLowAlloc(bytes);
 }
@@ -545,6 +545,8 @@ static void holdPicture(const char* name)
     }
 }
 
+bool gExpansion;
+
 const void* osLoadLevel(LevelID id)
 {
     const char* name = (const char*)gLevelInfo[id].data;
@@ -569,6 +571,8 @@ const void* osLoadLevel(LevelID id)
 
     filesFind(name);
     if (id == LVL_TR1_TITLE) {
+        CdFile first = { "EGYPT.PKD", 0, 0 };
+        gExpansion = cdFindFiles(LEVEL_DIRS[0][0], &first, 1) == 0;
         gBytesTotal += TITLE_PICTURE;   // its options' picture (holdPicture)
     }
 
@@ -596,7 +600,7 @@ const void* osLoadLevel(LevelID id)
     uint32 tailAt = 0;
     const uint32 cellBytes = (MAX_ENEMIES + MAX_PLAYERS) * ((const Level*)LEVEL_ADDR)->boxesCount * sizeof(Nav::Cell);
     const int32 fits = int32(LEVEL_MAX - levelSize - cellBytes - LOW_KEPT);
-    if (!gFiles[FILE_PLC].size && int32(subSize) > fits)
+    if (((const Level*)LEVEL_ADDR)->version == PKD_TIGHT && !gFiles[FILE_PLC].size && int32(subSize) > fits)
     {
         const uint32 ringAt = ((const render::MeshStore*)gMeshStore)->ring;
         const uint32 above = ((gFiles[FILE_ITX].size + 15) & ~15) + (ringAt ? (storeSize - ringAt + 15) & ~15 : 0);
