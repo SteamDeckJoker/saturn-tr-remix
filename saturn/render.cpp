@@ -567,6 +567,42 @@ static __attribute__((section(".blockdraw"), noinline)) uint32 shadowBuckets(con
     return buckets > MESH_SORTED_BUCKETS ? buckets << MESH_ON_FLOOR_SHIFT : 0;
 }
 
+#ifdef PICKUP_3D
+// A pickup's light is its own, not its room's, but in a dark corner it is a fifth darker (Andreas' wish): 0 .. PICKUP_DARK
+// by the room's light on what it lies on, its vertices within 1.5 squares, the nearer the more. Kept in its headOffset,
+// whose low bits it has: that and 1; then PICKUP_TURNED and the turn of its model (renderPickupModel).
+#define PICKUP_DARK     8
+#define PICKUP_TURNED   16
+#define PICKUP_SHADE0   80      // a room's shade (0 .. 127) from where it darkens, a step each PICKUP_SHADES
+#define PICKUP_SHADES   3
+#define PICKUP_DIM      6       // the darkest model's light, in 64s of a shade: 20 % less in the picture
+#define PICKUP_DIM_2D   18      // the darkest sprite's
+
+__attribute__((section(".blockdraw"), noinline)) static int32 pickupDark(const ItemObj* item)
+{
+    uint16 &kept = const_cast<ItemObj*>(item)->headOffset;
+    if (!(kept & 15))
+    {
+        const RoomInfo* info = item->room->info;
+        const RoomVertex* v = item->room->data.vertices;
+        const int32 x = (item->pos.x + 128 >> 8) - info->x, z = (item->pos.z + 128 >> 8) - info->z;
+        const int32 y = item->pos.y + 128 - info->yTop >> 8;
+        int32 sum = 0, all = 0;
+        for (int32 i = 0; i < info->verticesCount; i++, v++)
+        {
+            const int32 w = 7 - abs(v->x - x) - abs(v->y - y) - abs(v->z - z);
+            if (w > 0) {
+                sum += w * v->g;
+                all += w;
+            }
+        }
+        const int32 dark = all ? (sum / all - PICKUP_SHADE0) / PICKUP_SHADES : 0;
+        kept |= X_CLAMP(dark, 0, PICKUP_DARK) + 1;
+    }
+    return (kept & 15) - 1;
+}
+#endif
+
 // A pickup's sprite, the last call made: before the middle of its square of the floor as Lara's shadow is, or the
 // near half of the square covers what of it hangs below its place. Seen from under that floor, which then isn't
 // drawn, it goes farther instead: behind the front of the ledge it lies on.
@@ -579,7 +615,7 @@ __attribute__((section(".blockdraw"), noinline)) void renderPickupNear(const Ite
         : -20 * int32(shadowBuckets(item, item->pos.y) >> MESH_ON_FLOOR_SHIFT);    // 19.5 units a bucket
 #ifdef PICKUP_3D
     if (gPs1Colours) {
-        gCalls[gCallCount - 1].args[3] = 128 << 5;      // its own colours, the same in the darkest corner (Andreas' wish)
+        gCalls[gCallCount - 1].args[3] = (128 << 5) + pickupDark(item) * (PICKUP_DIM_2D * 64 / PICKUP_DARK);
     }
 #endif
 }
@@ -2861,7 +2897,7 @@ static __attribute__((section(".lowcode"), noinline, optimize("Os"))) void ringL
 #ifndef PICKUP_DIM
 #define PICKUP_DIM 0      // steps of 255 darker than the sprites; 0: the room's own light
 #endif
-#define PICKUP_LIGHT 28     // past 255 (pose.s): the ring's pictures are made for its dim light
+#define PICKUP_LIGHT 14     // past 255 (pose.s): the ring's pictures are made for its dim light
 #define MAX_PICKUP_TEXTURES 128    // their materials
 static const struct { uint8 type, model; int8 roll, lift; uint16 turn; } kPickups[PICKUP_KINDS] = {
     { ITEM_PISTOLS,       ITEM_INV_PISTOLS,        0,  -3, 0 },
@@ -3155,17 +3191,17 @@ __attribute__((section(".blockdraw"), noinline)) bool renderPickupModel(const It
         r.item.animIndex = level.models[type].animIndex;
         r.item.frameIndex = level.anims[r.item.animIndex].frameBegin;
         r.item.visibleMask = 0xFFFFFFFF;
-        r.item.intensity = PICKUP_LIGHT;            // the same in the darkest corner (Andreas' wish)
+        r.item.intensity = PICKUP_LIGHT + pickupDark(item) * PICKUP_DIM / PICKUP_DARK;
         r.item.pos[1] -= PICKUP_SCALE(kPickups[k].lift);
         r.item.angle[0] = 0;                        // the game turns it to Lara as she nears (object.h Pickup::collide)
-        // its good side to where it is first seen from, and so it lies from then on (headOffset: that turn, and a bit)
+        // its good side to where it is first seen from, and so it lies from then on (pickupDark)
         uint16 &kept = const_cast<ItemObj*>(item)->headOffset;
-        uint32 turn = kept;
-        if (!turn)
+        uint32 turn = kept & ~31;
+        if (!(kept & PICKUP_TURNED))
         {
-            turn = uint16(phd_atan(gCameraViewPos.z - item->pos.z, gCameraViewPos.x - item->pos.x)) | 1;
+            turn = uint16(phd_atan(gCameraViewPos.z - item->pos.z, gCameraViewPos.x - item->pos.x)) & ~31;
             if (pickupSeen(item)) {
-                kept = turn;
+                kept |= turn | PICKUP_TURNED;
             }
         }
         r.item.angle[1] = int16(turn + kPickups[k].turn);
