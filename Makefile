@@ -115,6 +115,9 @@ endif
 ifdef START_TALL
 CFLAGS  += -DSTART_TALL=$(START_TALL)     # testing: the Resolution choice at the start, 1 the 240 lines
 endif
+ifdef START_REVERB
+CFLAGS  += -DSTART_REVERB=$(START_REVERB) # testing: the Reverberation choice at the start, 0 off
+endif
 ifdef START_YAW
 CFLAGS  += -DSTART_YAW=$(START_YAW)       # testing: Lara's heading at the start
 endif
@@ -332,7 +335,7 @@ M68K_HEADERS := $(patsubst saturn/%.68k,$(BUILD)/gen/%_m68k.h,$(wildcard saturn/
 # draw order hints (tools/depth_hints.py): saturn/depth_hints.txt; solid boxes
 # (tools/occluders.py): saturn/occluders.txt; doors nothing is seen through
 # (tools/doors.py): saturn/doors.txt
-HEADERS := $(wildcard saturn/*.h openlara/*.h openlara/*/*.h renderer/*.h) $(DSP_HEADERS) $(M68K_HEADERS) \
+HEADERS := $(wildcard saturn/*.h openlara/*.h openlara/*/*.h renderer/*.h) $(DSP_HEADERS) $(M68K_HEADERS) $(BUILD)/gen/reverb_dsp.h \
 	$(BUILD)/gen/depth_hints.h $(BUILD)/gen/occluders.h $(BUILD)/gen/doors.h $(FLAGS_FILE)
 
 .PHONY: all disc levels dspbench vdp1bench fogcard huecard copybench fmvbench cpkbench cdbench lossbench playbench lab extract extract-ps1 ghidra check-toolchain check-python
@@ -381,6 +384,10 @@ $(BUILD)/gen/%_dsp.h: $(BUILD)/gen/%.dsp tools/dspasm.py
 $(BUILD)/gen/%_m68k.h: saturn/%.68k tools/m68kasm.py
 	@mkdir -p $(@D)
 	$(PY) tools/m68kasm.py $< $@ $*_m68k $(M68K_PREFIX)
+
+$(BUILD)/gen/reverb_dsp.h: tools/reverb.py
+	@mkdir -p $(@D)
+	$(PY) $< $@
 
 $(BUILD)/gen/depth_hints.h: saturn/depth_hints.txt tools/depth_hints.py tools/trsat.py saturn/planes.txt
 	@mkdir -p $(@D)

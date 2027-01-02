@@ -13,6 +13,7 @@
 #include "system.h"
 
 #include "sound_m68k.h"
+#include "reverb_dsp.h"
 
 #define SCSP_REG(x)     (*(volatile uint16*)(0x25B00000 + (x)))
 #define SCSP_MIXER      SCSP_REG(0x400)     // MEM4MB (bit 9), DAC18B (bit 8), MVOL (bits 3-0)
@@ -223,6 +224,92 @@ static void driverStart()
     smpcCommand(SMPC_SNDON);
 }
 
+// The room reverb: what the voices send (sound.68k REVERB_SEND) echoes as in a room of the size the camera is in, as
+// OpenLara's does on the PC (tools/reverb.py). The SCSP's own DSP works it out, and slots REVERB_SLOT_* send what it
+// makes of it to the outputs; the music has none.
+#define SCSP_RING       SCSP_REG(0x402)     // RBL (bits 8-7, 0: 8K words), RBP (bits 6-0, in 8 KB)
+#define DSP_COEF(i)     SCSP_REG(0x700 + (i) * 2)
+#define DSP_MADRS(i)    SCSP_REG(0x780 + (i) * 2)
+#define DSP_MPRO(i)     SCSP_REG(0x800 + (i) * 2)   // four words a step, its top one first
+#define DSP_TEMP(i)     SCSP_REG(0xC00 + (i) * 2)
+#define DSP_MEMS(i)     SCSP_REG(0xE00 + (i) * 2)
+#define DSP_PROGRAM     512                 // words
+#define REVERB_LEVEL    (7 << 5)            // EFSDL
+
+static const RoomInfo* gReverbRoom;     // whose size it has
+static int32 gReverbSize;
+static int32 gReverbOn;
+
+static void reverbSize(int32 size)
+{
+    gReverbSize = size;
+    const uint16* coefs = kReverbRooms + size * REVERB_ROOM_COEFS;
+    for (int32 i = 0; i < REVERB_ROOM_COEFS; i++) {
+        DSP_COEF(i) = coefs[i];
+    }
+}
+
+static void reverbSend(int32 on)
+{
+    gReverbOn = on;
+    SCSP_SLOT_SEND(REVERB_SLOT_LEFT) = on ? (REVERB_LEVEL | EXTS_LEFT_ONLY) : 0;
+    SCSP_SLOT_SEND(REVERB_SLOT_RIGHT) = on ? (REVERB_LEVEL | EXTS_RIGHT_ONLY) : 0;
+}
+
+// The DSP stopped, its memories silent, and its program started
+static void reverbInit()
+{
+    reverbSend(0);
+    for (int32 i = 0; i < DSP_PROGRAM; i++) {
+        DSP_MPRO(i) = 0;
+    }
+    for (int32 i = 0; i < 128 * 2; i++) {
+        DSP_TEMP(i) = 0;
+    }
+    for (int32 i = 0; i < 32 * 2; i++) {
+        DSP_MEMS(i) = 0;
+    }
+    volatile uint16* ring = (volatile uint16*)(SOUND_RAM + SOUND_REVERB_ADDR);
+    for (uint32 i = 0; i < (SOUND_RAM_SIZE - SOUND_REVERB_ADDR) / 2; i++) {
+        ring[i] = REVERB_SILENCE;
+    }
+    SCSP_RING = SOUND_REVERB_ADDR >> 13;
+    for (uint32 i = 0; i < sizeof(kReverbAddresses) / 2; i++) {
+        DSP_MADRS(i) = kReverbAddresses[i];
+    }
+    for (uint32 i = 0; i < sizeof(kReverbFixed) / 2; i++) {
+        DSP_COEF(REVERB_ROOM_COEFS + i) = kReverbFixed[i];
+    }
+    gReverbRoom = NULL;
+    reverbSize(0);
+    for (uint32 i = 0; i < sizeof(kReverbProgram) / 2; i++) {
+        DSP_MPRO(i) = kReverbProgram[i];
+    }
+}
+
+// Once a frame: the camera's room's size, as OpenLara takes it from its sectors and height, and the player's choice
+static void reverbFrame()
+{
+    if (gReverbOn != gReverb) {
+        reverbSend(gReverb);
+    }
+    const Room* room = playersExtra[0].camera.view.room;
+    if (!room || room->info == gReverbRoom)
+        return;
+    const RoomInfo* info = gReverbRoom = room->info;
+    const int32 x = info->xSectors, z = info->zSectors;
+    const int32 h = X_MAX((info->yBottom - info->yTop) >> 8, 4);    // in quarters
+    // its volume over its surface, in 1/256 sectors
+    const int32 ratio = 128 * x * z * h / X_MAX(4 * x * z + (x + z) * h, 1);
+    int32 size = 0;
+    while (size < REVERB_ROOMS - 1 && ratio >= kReverbSizes[size]) {
+        size++;
+    }
+    if (size != gReverbSize) {
+        reverbSize(size);
+    }
+}
+
 static void voiceStop(int32 v)
 {
     Command c = {};
@@ -248,6 +335,7 @@ void sndInit()
     SCSP_SLOT_SEND(17) = EXTS_LEVEL | EXTS_RIGHT_ONLY;
 
     driverStart();
+    reverbInit();
 }
 
 // The sound CPU's count, read whole (the SH-2 reads the long a word at a time)
@@ -478,9 +566,10 @@ void sndFreeSamples()
     sndStop();
 }
 
-// Frees the voices whose sound has played out.
+// Frees the voices whose sound has played out, and has the reverb follow the camera.
 void sndFrame()
 {
+    reverbFrame();
     for (int32 v = 0; v < VOICES; v++)
     {
         Voice &voice = gVoices[v];
@@ -702,6 +791,7 @@ bool sndWaitTrack()
 void sndStop()
 {
     sndStopTrack();
+    gReverbRoom = NULL;     // a load's rooms may lie where the last level's did
 
     for (int32 v = 0; v < VOICES; v++)
     {
