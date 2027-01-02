@@ -116,7 +116,6 @@ const char* const STR_EN[STR_MAX] = { ""
 // detail options
     , "Select Detail"
     , "Gamma"
-    , "Show FPS"
     , "Filtering"
     , "Visual Enhancements"
     , "Appearance"
