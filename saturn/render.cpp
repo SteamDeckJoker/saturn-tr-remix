@@ -680,18 +680,26 @@ static void bodiesLevelLow()
 }
 
 uint32 renderHighNeed();
-static uint8* gTablesLow;   // the rooms' portals and lights where high work RAM has no room for them: in low
+// The rooms' lights where high work RAM has no room for them, and a big level's portals with them: in low. Else null.
+static render::RoomLights* gRoomLightsLow;
+static Portal* gPortalsLow;
 
 void renderLevelLow()
 {
-    gTablesLow = nullptr;
-    if (level.version == PKD_TIGHT && osHighLeft() < renderHighNeed())
+    gRoomLightsLow = nullptr;
+    gPortalsLow = nullptr;
+    if (osHighLeft() < renderHighNeed())
     {
-        uint32 bytes = 0;
-        for (int32 i = 0; i < level.roomsCount; i++) {
-            bytes += level.roomsInfo[i].portalsCount * sizeof(Portal) + level.roomsInfo[i].lightsCount * sizeof(Light);
+        uint32 portals = 0, lights = 0;
+        for (int32 i = 0; i < level.roomsCount; i++)
+        {
+            portals += level.roomsInfo[i].portalsCount;
+            lights += level.roomsInfo[i].lightsCount;
         }
-        gTablesLow = (uint8*)osLowAlloc(bytes);
+        gRoomLightsLow = (render::RoomLights*)osLowAlloc(level.roomsCount * sizeof(render::RoomLights) + lights * sizeof(Light));
+        if (level.version == PKD_TIGHT) {
+            gPortalsLow = (Portal*)osLowAlloc(portals * sizeof(Portal));
+        }
     }
     gEased = (render::PoseEased*)osLowAlloc(POSE_EASED_ITEMS * sizeof(render::PoseEased));
     bodiesLevelLow();
@@ -2216,7 +2224,7 @@ LEVEL_START static void hueInit()
 
 // The high work RAM renderLevelInit takes for a level, its rooms' stream included: what the path searches leave
 // there (os.cpp osCellsAlloc).
-LEVEL_START uint32 renderHighNeed()
+LEVEL_START_LOW uint32 renderHighNeed()
 {
     uint32 portals = 0, lights = 0;
     for (int32 i = 0; i < level.roomsCount; i++)
@@ -2238,7 +2246,7 @@ LEVEL_START uint32 renderHighNeed()
         bytes += HUE_BYTES + sizeof(gShadeGouraud);
     }
 #endif
-    return bytes + ROOM_STREAM_BYTES + 1024;    // (1 KB: what rounding takes)
+    return bytes + ROOM_STREAM_BYTES + 256;     // (more than rounding takes)
 }
 
 // The steps texture i's shade takes off, as the face stage will draw it.
@@ -2438,10 +2446,10 @@ LEVEL_START void renderLevelInit()
         lights += rooms[i].info->lightsCount;
     }
     gRoomLevel = (render::RoomLevel*)highAlloc(level.roomsCount * sizeof(render::RoomLevel));
-    gPortals = gTablesLow ? (Portal*)gTablesLow : (Portal*)highAlloc(X_MAX(portals, 1u) * sizeof(Portal));
-    gLights = gTablesLow ? (Light*)(gPortals + portals) : (Light*)highAlloc(X_MAX(lights, 1u) * sizeof(Light));
+    gPortals = gPortalsLow ? gPortalsLow : (Portal*)highAlloc(X_MAX(portals, 1u) * sizeof(Portal));
+    gLights = gRoomLightsLow ? (Light*)(gRoomLightsLow + level.roomsCount) : (Light*)highAlloc(X_MAX(lights, 1u) * sizeof(Light));
     gGeometry = (render::RoomGeometry*)highAlloc(level.roomsCount * sizeof(render::RoomGeometry));
-    gRoomLights = (render::RoomLights*)highAlloc(level.roomsCount * sizeof(render::RoomLights));
+    gRoomLights = gRoomLightsLow ? gRoomLightsLow : (render::RoomLights*)highAlloc(level.roomsCount * sizeof(render::RoomLights));
     roomTables();
     doorsInit();
 

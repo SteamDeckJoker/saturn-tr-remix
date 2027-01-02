@@ -6,7 +6,7 @@ ENTRY(start)
 MEMORY
 {
     HWRAM (rwx) : ORIGIN = 0x06004000, LENGTH = 0x000FC000
-    LWCODE (rwx) : ORIGIN = 0x002FE500, LENGTH = 0x1A00     /* common.h LOW_CODE_BYTES, under the trace's header */
+    LWCODE (rwx) : ORIGIN = 0x002FE200, LENGTH = 0x1D00     /* common.h LOW_CODE_BYTES, under the trace's header */
 }
 
 SECTIONS
@@ -118,7 +118,7 @@ SECTIONS
        .bss starts, and it is moved before anything uses that (os.cpp lowCodeMove) */
     .lowcode : AT(__resfix_end) {
         __low_code_start = .;
-        *(.lowcode)
+        *(.lowcode .lowcode.*)
         . = ALIGN(4);
         __low_code_end = .;
     } > LWCODE

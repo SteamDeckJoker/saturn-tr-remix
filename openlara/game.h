@@ -268,7 +268,12 @@ static bool statsBeforeCutscene(LevelID id)
 
 uint8 gFinished;    // the game has been finished: by a save read or in this sitting. Every save holds it (os.cpp)
 
-void nextLevel(LevelID next)
+#ifdef __SATURN__
+#define LEVEL_LOW   __attribute__((section(".lowcode.level"), noinline))    // (INVENTORY_LOW's reason; an inline's section can't hold it)
+#else
+#define LEVEL_LOW
+#endif
+LEVEL_LOW void nextLevel(LevelID next)
 {
     // a level's end: what she takes into the next level she plays (retail's
     // CreateStartInfo, past the cutscene between), which is reached now; her
