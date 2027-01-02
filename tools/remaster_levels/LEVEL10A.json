@@ -1,0 +1,50 @@
+{
+ "about": "Natla's Mines. Andreas' rule: an object of several textures is all old or all new.",
+ "old_pictures": {
+  "water, see-through: the remaster draws it another way": [
+   528,
+   529,
+   531
+  ],
+  "the waterfall: two of its frames have no picture": [
+   539,
+   540,
+   591,
+   592
+  ],
+  "lava, drawn another way there: its pictures are black": [
+   545,
+   546,
+   548,
+   559,
+   560
+  ],
+  "the huts: other windows and doors": [
+   562,
+   563,
+   564,
+   568,
+   569,
+   588
+  ],
+  "the belt: hardly seen to move": [
+   570,
+   589,
+   593,
+   594
+  ]
+ },
+ "instead": {
+  "552": 648,
+  "555": 657
+ },
+ "over": {
+  "547": 545,
+  "549": 545,
+  "550": 545,
+  "551": 545,
+  "553": 545,
+  "556": 545,
+  "557": 545
+ }
+}

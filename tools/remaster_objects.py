@@ -72,7 +72,7 @@ class Rooms:
         """Whether a room's list of index ranges is here, going on from index last."""
         count, kind = struct.unpack_from("<2I", b, at)
         a = struct.unpack_from("<6I", b, at + 24)
-        if not (0 < count < 16 and kind < 8 and a[0] == last and a[2] == a[0] + a[1] and a[4] == a[2] + a[3]
+        if not (0 < count < 16 and kind < 16 and a[0] == last and a[2] == a[0] + a[1] and a[4] == a[2] + a[3]
                 and a[4] + a[5] >= max(last, 1)):
             return False
         # the first one is searched for: a closer look
@@ -89,8 +89,9 @@ class Rooms:
         return x.reshape(-1, 3, 3), self.uv[i].reshape(-1, 3, 2), picture
 
 
-def item_triangles(path):
-    """A TRM file's triangles, as Rooms.around gives them. Only one of an unjointed object's: no bones are read."""
+def item_triangles(path, joint=None, mesh=None):
+    """A TRM file's triangles, as Rooms.around gives them. Of a jointed object (joint: which of its meshes) those
+    hanging on that joint, moved so that their middle is the original mesh's: no bones are read."""
     with open(path, "rb") as f:
         b = f.read()
     at = 8 + 44 * struct.unpack_from("<I", b, 4)[0]
@@ -105,8 +106,13 @@ def item_triangles(path):
         raise ValueError(f"{path}: no vertices found")
     i = np.frombuffer(b, "<u2", indices, at + 8).astype(int).reshape(-1, 3)
     v = np.frombuffer(b, np.uint8, offset=len(b) - 24 * vertices).reshape(-1, 24)
-    which = v[:, 15].astype(int)
-    return (v[:, :12].copy().view("<f4").astype(float)[i], (v[:, [19, 23]] / 255)[i],
+    which, xyz = v[:, 15].astype(int), v[:, :12].copy().view("<f4").astype(float)
+    if joint is not None:
+        i = i[(v[:, 16][i] == joint).sum(axis=1) >= 2]
+        if len(i):
+            own, theirs = xyz[i].reshape(-1, 3), np.array(mesh.vertices, float)
+            xyz = xyz - (own.min(axis=0) + own.max(axis=0) - theirs.min(axis=0) - theirs.max(axis=0)) / 2
+    return (xyz[i], (v[:, [19, 23]] / 255)[i],
             pictures[np.clip(which[i[:, 0]] - which.min(), 0, count - 1)])
 
 
@@ -271,8 +277,11 @@ def main():
             jobs += [(f"static {s['id']}", meshes[s["mesh"]],
                       there.around(r, [m["x"], m["y"], m["z"]], m["rotation"] * np.pi / 32768), statics[s["id"]])
                      for r, m in places[:3]]
-    jobs += [(item, models[kind], item_triangles(os.path.join(folder, "ITEM", item + ".TRM")), 90)
-             for kind, item in items.items() if kind in models]
+    counts = {m["type"]: (m["start"], m["count"]) for m in psx.models}
+    for kind, item in items.items():
+        path, (start, count) = os.path.join(folder, "ITEM", item + ".TRM"), counts.get(kind, (0, 0))
+        jobs += [(item, mesh, item_triangles(path, *(() if count == 1 else (k, mesh))), 90)
+                 for k, mesh in enumerate(meshes[start:start + count])]
     for kind, deep in bridges.items():
         jobs += [(f"bridge {kind}", models[kind],
                   there.around(psx.rooms[i["room"]], [i["x"], i["y"], i["z"]], i["rotation"] * np.pi / 32768), deep)
