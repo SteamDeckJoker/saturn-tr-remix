@@ -329,17 +329,19 @@ static bool frameNear(const Vertex* v, int32_t count)
 // tree's trunk) are placed first, and go as its other quads do. run: a tree's plane left out (DrawScene.bucket, its
 // corners unprojected), or 0. A draw the frame's hints move (saturn/depth_hints.txt) goes through them with the
 // quads kept.
+// list: the master's, or the slave's for a draw it makes (slaveFaces), which no hint moves.
 static __attribute__((noinline)) void frameMeshNearCut(uint32_t i, const FaceSet* set, const Vertex* vertices,
-                                                       uint32_t mode, uint32_t run)
+                                                       uint32_t mode, uint32_t run, CommandList &list)
 {
+    const bool masters = &list == &gMeshList;
     if (set->cards) {
         facesMeshCardsAsm(set, const_cast<Vertex*>(vertices), mode, gSplit.divTable, verticesCardShade(i));
     }
     const int32_t from = run >> 24, to = from + (run >> 16 & 0xFF);
-    if (!frameHintedAt(i) && !frameNear(vertices, from) && !frameNear(vertices + to, verticesCountOf(i) - to))
+    if (!(masters && frameHintedAt(i)) && !frameNear(vertices, from) && !frameNear(vertices + to, verticesCountOf(i) - to))
     {
         // FaceSet.back's FACE_NEAR_CUT it doesn't read; the run's quads in mode's high half
-        facesMeshAsm(set, vertices, mode | (run & 0xFFFF) << 16, &gMeshList);
+        facesMeshAsm(set, vertices, mode | (run & 0xFFFF) << 16, &list);
         return;
     }
     struct
@@ -366,8 +368,8 @@ static __attribute__((noinline)) void frameMeshNearCut(uint32_t i, const FaceSet
     kept.set.triangles = 0;
     kept.set.cards = uint16_t(cards);
     kept.set.back = 0;
-    if (i < gNextHinted || !frameMeshHinted(i, &kept.set, vertices, mode)) {
-        facesMeshAsm(&kept.set, vertices, mode, &gMeshList);
+    if (!masters || i < gNextHinted || !frameMeshHinted(i, &kept.set, vertices, mode)) {
+        facesMeshAsm(&kept.set, vertices, mode, &list);
     }
 }
 
@@ -435,7 +437,7 @@ void frameMesh(uint32_t i, const FaceSet* set, const Vertex* vertices, uint32_t 
 {
     if (set->back & FACE_NEAR_CUT)
     {
-        frameMeshNearCut(i, set, vertices, mode, run);
+        frameMeshNearCut(i, set, vertices, mode, run, gMeshList);
         return;
     }
     vertices = (const Vertex*)((const uint8_t*)vertices - set->back);
@@ -490,6 +492,10 @@ struct SlaveStages
     volatile uint32_t drawListDone, hintsFree;
     volatile uint32_t slaveJoins, joined;
     volatile uint32_t fed;      // the draws' meshes fed and the DSP started on them: the slave may help (verticesHelp)
+    volatile uint32_t facesMade;    // the draws whose faces the slave has made (slaveFaces)
+    volatile uint32_t faceCmds; // ... and their commands
+    volatile uint32_t left;     // the first draw the slave has taken (the draws' count: none)
+    volatile uint32_t made;     // the draws the master has projected, from the first on
 } __attribute__((aligned(16)));
 static SlaveStages gSlaveStages;
 
@@ -612,6 +618,125 @@ static void listShare()
 // The slave's: the draws' meshes projected from the last back, the master's draws taking them from the first on
 // (verticesHelp), once fed and unless the master's draws are done; waiting to be fed (waitFed) or not. Whether it
 // has (the cycles waiting added to wait).
+#if defined(STEPWISE) || defined(RENDER_LAB)
+#define SLAVE_FACES 0           // (the tools' marks tell the two lists apart)
+#endif
+#ifndef SLAVE_FACES
+#define SLAVE_FACES 1
+#endif
+
+// Whether the slave makes draw i's faces too: those of a mesh as it stands. What the hints move is the master's, what is
+// sorted by more than the run of Lara's parts is, and all of a cutscene's, whose join sorts the master's list alone.
+static __attribute__((section(".slavefaces"), noinline)) bool slaveTakes(uint32_t i)
+{
+    const DrawScene &d = drawsList().draws[i];
+    if (!SLAVE_FACES || gJoin != facesJoinPairs)
+        return false;
+    if (d.flags & FACE_ON_TOP || (d.flags & FACE_GRID && (d.flags & LEAD_FLAGS) != LEAD_ASKED))
+        return false;
+    for (int32_t k = 0; k < gHintedCount; k++)
+    {
+        if (gHintedList[k].draw == i)
+            return false;
+    }
+    return true;
+}
+
+// Whether so many commands fit in what the rooms left of their slots.
+static __attribute__((section(".slavefaces"), noinline)) bool slaveRoom(int32_t faces)
+{
+    return gRoomList.cmd + faces * (sizeof(Command) / 4) <= gRoomList.end;
+}
+
+static __attribute__((section(".slavefaces"), noinline)) const FaceSet* slaveSet(const DrawScene &d)
+{
+    const uint8_t* sets = gLevel.faceSets;
+    return d.type == DRAW_SHADOW ? facesShadow() : (const FaceSet*)(sets + ((const uint32_t*)sets)[d.mesh]);
+}
+
+static __attribute__((section(".slavefaces"), noinline)) uint32_t slaveBack(uint32_t i)
+{
+    return slaveSet(drawsList().draws[i])->back & ~FACE_NEAR_CUT;
+}
+
+// Draws' faces, just made into the rooms' list (c .. end), each before what its bucket had, put after it instead: they
+// then lie where the master's would, behind its draws before these and before the rooms. Each bucket's first
+// made links to what it had: its chain is taken off there and put on past the tail. No table of the slave's own for it.
+static __attribute__((section(".slavefaces"), noinline)) void slaveLink(Command* c, Command* const end)
+{
+    uint8_t* const base = facesLinkBase(gFrameCmds);
+    const uint32_t first = (uint8_t*)c - base + 2, high = uintptr_t(gHeads[0]) & ~0xFFFFu;
+    for (; c < end; c++)
+    {
+        const uint32_t had = c->w[0] & 0xFFFF;
+        if (!had || had * 8 >= first)
+            continue;       // alone in its bucket, or after another of these
+        uintptr_t at = high | (c->w[7] & 0xFFFF);       // facesmesh.s LINK
+        if (at < uintptr_t(gHeads[0])) {
+            at += 0x10000;
+        }
+        uint16_t* const head = (uint16_t*)at;
+        uint16_t* const tail = head + (gTails[0] - gHeads[0]);
+        *(uint16_t*)(base + *tail * 8) = *head;
+        *head = uint16_t(had);
+        *tail = uint16_t(((uint8_t*)c - base + 2) / 8);
+    }
+}
+
+// The faces of count draws, from the last of them to the first, the slave's: as stagesTogether's loop makes them, in the
+// draws' order.
+static __attribute__((section(".slavefaces"), noinline)) void slaveFaces(const uint16_t* draws, int32_t count)
+{
+    SlaveStages* shared = uncached(&gSlaveStages);
+    CommandList &list = gRoomList;
+    Command* const first = (Command*)list.cmd;
+    for (int32_t k = count - 1; k >= 0; k--)
+    {
+        const uint32_t i = draws[k];
+        const DrawScene &d = drawsList().draws[i];
+        const FaceSet* set = slaveSet(d);
+        const Vertex* vertices = verticesOfDraw(i);
+        uint32_t mode = (verticesInsideOf(i) ? MESH_INSIDE : 0) | (d.flags & FACE_WATER ? MESH_WATER : 0);
+        if (d.count && !frameWindow(d, i, set, const_cast<Vertex*>(vertices), mode))
+            continue;
+        Command* const own = (Command*)list.cmd;
+        const int32_t by = OT_LEAD - OT_MESH_LEAD + (d.flags & FACE_GRID ? MESH_SORTED_BUCKETS : 0);
+        list.heads -= by;
+        list.tails -= by;
+        if (set->back & FACE_NEAR_CUT) {
+            frameMeshNearCut(i, set, vertices, mode, d.type == DRAW_MESH ? d.bucket : 0, list);
+        }
+        else
+        {
+            vertices = (const Vertex*)((const uint8_t*)vertices - set->back);
+            if (set->cards) {
+                facesMeshCardsAsm(set, const_cast<Vertex*>(vertices), mode, gSplit.divTable, verticesCardShade(i));
+            }
+            facesMeshAsm(set, vertices, mode, &list);
+        }
+        list.heads += by;
+        list.tails += by;
+        if (d.count && *uncached(&gUnionClip)) {
+            frameUnionMark(own, (Command*)list.cmd);
+        }
+    }
+    slaveLink(first, (Command*)list.cmd);
+    shared->faceCmds = shared->faceCmds + ((Command*)list.cmd - first);
+    shared->facesMade = shared->facesMade + count;
+}
+
+// A cutscene's commands but its actors' have no place within their bucket for the join (facesJoinPairsByDepth): what
+// facesmesh.s LINK leaves there taken out.
+static __attribute__((section(".blockdraw"), noinline)) void placesAlone(Command* c, Command* end)
+{
+    for (; c < end; c++)
+    {
+        if (!(c->w[7] & 1)) {
+            c->w[7] &= 0xFFFF0000;
+        }
+    }
+}
+
 static __attribute__((noinline)) bool slaveHelp(bool waitFed, uint32_t &wait)
 {
     SlaveStages* shared = uncached(&gSlaveStages);
@@ -627,7 +752,7 @@ static __attribute__((noinline)) bool slaveHelp(bool waitFed, uint32_t &wait)
         return false;
     stageBegin(STAGE_SLAVE_HELP);
     cachePurge();   // the draws and their jobs as the master fed them
-    verticesHelp(drawsList().drawCount, wait);
+    verticesHelp(drawsList().drawCount, wait, { slaveTakes, slaveRoom, slaveBack, slaveFaces, &shared->left, &shared->made });
     stageEnd(STAGE_SLAVE_HELP);
     return true;
 }
@@ -925,6 +1050,9 @@ static uint32_t slaveShare(int32_t &part)
 #ifndef DRAWS_AHEAD
 #define DRAWS_AHEAD 32
 #endif
+#ifndef DRAWS_AHEAD_MIN
+#define DRAWS_AHEAD_MIN 4
+#endif
 
 // Stages 1, 2 and 3 together (calls: the draw list made and posed here, the
 // slave walking meanwhile), or 2 and 3 on draws given.
@@ -941,7 +1069,7 @@ static FrameTimes stagesTogether(const FrameCalls* calls, const FrameDraws* give
         facesShimmersReset();
 #endif
         shared->roomsDone = shared->drawsDone = shared->posed = shared->walked = 0;
-        shared->drawListDone = shared->hintsFree = shared->slaveJoins = shared->joined = shared->fed = 0;
+        shared->drawListDone = shared->hintsFree = shared->slaveJoins = shared->joined = shared->fed = shared->facesMade = shared->faceCmds = shared->made = 0;
         shared->roomsReady = !posed;
         shared->walks = !posed ? WALK_NONE : calls->walked ? WALK_MASTER : WALK_SLAVE;
         shared->poses = 0;
@@ -1032,9 +1160,6 @@ static FrameTimes stagesTogether(const FrameCalls* calls, const FrameDraws* give
         verticesMeshesStart(s.masterWait);
     }
     stageEnd(STAGE_CHUNKS);
-    if (posed && !calls->inventory) {
-        shared->fed = 1;    // the slave may project the draws' meshes from the last back
-    }
     stageBegin(STAGE_DRAWS);
     const uint8_t* sets = gLevel.faceSets;
     uint32_t slaveEnd = 0;
@@ -1053,6 +1178,10 @@ static FrameTimes stagesTogether(const FrameCalls* calls, const FrameDraws* give
         frameHinted(gHinted, hintsDraws(list.hinted, list.hintedCount, gHinted, MAX_HELD));
     } else {
         frameHinted(given->hinted, given->hintedCount);
+    }
+    shared->left = drawCount;
+    if (posed && !calls->inventory) {
+        shared->fed = 1;    // the slave may take draws from the last back (the hints' draws known: slaveTakes)
     }
     shared->hintsFree = !gHintedCount;
     if (posed)
@@ -1079,6 +1208,8 @@ static FrameTimes stagesTogether(const FrameCalls* calls, const FrameDraws* give
     }
     const Vertex* made[DRAWS_AHEAD];    // the vertices of the draws up to madeEnd (verticesDraws)
     uint32_t madeEnd = 0;
+    uint32_t madeFrom = 0;
+    uint32_t slaves = 0;                // the draws the slave makes the faces of
     uint32_t leadEnd = 0;               // frameLead's
     int32_t lead = 0;
     uint32_t stop = 0;                  // the draw that either ends at, whichever's first
@@ -1091,8 +1222,14 @@ static FrameTimes stagesTogether(const FrameCalls* calls, const FrameDraws* give
             }
             if (i == madeEnd)
             {
-                madeEnd = i + DRAWS_AHEAD < drawCount ? i + DRAWS_AHEAD : drawCount;
-                verticesDraws(i, madeEnd, made, s.masterWait);
+                // fewer at a time as those the slave hasn't taken run out, so that both end together
+                const uint32_t left = shared->left;
+                const int32_t ahead = left == drawCount ? DRAWS_AHEAD : (int32_t(left) - int32_t(i)) >> 2;
+                madeEnd = i + (ahead > DRAWS_AHEAD ? DRAWS_AHEAD : ahead < DRAWS_AHEAD_MIN ? DRAWS_AHEAD_MIN : ahead);
+                madeEnd = madeEnd < drawCount ? madeEnd : drawCount;
+                madeFrom = i;
+                slaves += verticesDraws(i, madeEnd, made, s.masterWait);
+                shared->made = madeEnd;
             }
             stop = lead && leadEnd < madeEnd ? leadEnd : madeEnd;
         }
@@ -1115,7 +1252,7 @@ static FrameTimes stagesTogether(const FrameCalls* calls, const FrameDraws* give
             }
             continue;
         }
-        const Vertex* vertices = made[i % DRAWS_AHEAD];
+        const Vertex* vertices = made[i - madeFrom];
         if (!vertices)
             continue;
         const FaceSet* set = d.type == DRAW_SHADOW ? facesShadow()
@@ -1162,6 +1299,9 @@ static FrameTimes stagesTogether(const FrameCalls* calls, const FrameDraws* give
         stageEnd(STAGE_SHIMMERS);
     }
 #endif
+    if (gJoin != facesJoinPairs) {
+        placesAlone(gFrameCmds + gMeshFirst, (Command*)gMeshList.cmd);
+    }
     frameEnds(posed && calls->started);
     gMeshList.shade = gLevel.shade[0];
     shared->drawsDone = 1;
@@ -1169,8 +1309,8 @@ static FrameTimes stagesTogether(const FrameCalls* calls, const FrameDraws* give
     stageBegin(STAGE_SLAVE_WAIT);
     uint32_t w0 = ticks();
     uint32_t drawsEnd = ticksCycles(t0, w0);
-    while (!shared->roomsDone) {
-        busPause();
+    while (!shared->roomsDone || shared->facesMade != slaves) {
+        busPause();     // the slave's last draw, at most, past its rooms
     }
     s.masterWait += ticksCycles(w0, ticks());
     s.late = int32_t(drawsEnd) - int32_t(slaveEnd ? slaveEnd : ticksCycles(t0, ticks()));
@@ -1250,7 +1390,10 @@ static FrameTimes stagesTogether(const FrameCalls* calls, const FrameDraws* give
     verticesEnd(uncached(&gNextRooms));
     gListRooms = facesSlot(gRoomList.link);
     if (early) {
-        gRoomsUsed = gListRooms - 1;
+        // the draws' faces the slave made are the draws', whoever makes them next frame
+        const int32_t slaves = shared->faceCmds;
+        gRoomsUsed = gListRooms - 1 - slaves;
+        gMeshesUsed += slaves;
     }
     gListMeshFirst = gMeshFirst;
     gListEnd = gFrameEnd;
@@ -1289,7 +1432,7 @@ void frameRoomsStart(bool listFree)
 {
     SlaveStages* shared = uncached(&gSlaveStages);
     shared->roomsDone = shared->drawsDone = shared->posed = shared->walked = 0;
-    shared->drawListDone = shared->hintsFree = shared->slaveJoins = shared->joined = shared->fed = 0;
+    shared->drawListDone = shared->hintsFree = shared->slaveJoins = shared->joined = shared->fed = shared->facesMade = shared->faceCmds = shared->made = 0;
     shared->roomsReady = 1;
     shared->walks = WALK_MASTER;
     shared->poses = 0;

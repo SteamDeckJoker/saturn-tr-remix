@@ -78,6 +78,7 @@ SECTIONS
         *(.itemsight)                    /* openlara/item.h floorHides: no code that runs each frame moved */
         *(.blockdraw)                    /* push blocks' own (renderer/blocks.cpp, saturn/blocks.cpp): after the
                                             code every frame runs, which they don't move */
+        *(.slavefaces)                   /* the slave's share of the draws' faces (renderer/frame.cpp) */
         *(.slivers)                      /* room faces seen at a low angle, as two triangles (renderer/facesroom.s) */
         *(.eggstill)                     /* a waiting mutant egg's one mesh (saturn/render.cpp itemDrawn) */
         *(.unpause)                      /* the inventory's opening and closing (saturn/render.cpp): moves nothing */

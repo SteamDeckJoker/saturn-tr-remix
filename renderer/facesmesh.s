@@ -258,6 +258,7 @@
     xor     r0, r5              ! w0: control, perhaps mirrored
     mov.l   @(20, r13), r0
     add     r6, r0              ! the bucket's head
+    mov.w   r0, @(30, r9)       ! where it lies, for frame.cpp slaveLink (VDP1 doesn't read it)
     mov.w   @r0, r0
     extu.w  r0, r0
     tst     r0, r0
@@ -1468,6 +1469,8 @@ prof_copy_e:
     shll8   r3                  ! the far bucket's head and tail, 16 bits each
     mov.l   @(20, r13), r0
     add     r3, r0
+    mov.l   r12, @(28, r9)      ! w7
+    mov.w   r0, @(30, r9)       ! where that lies, as LINK's
     mov.w   @r0, r7
     extu.w  r7, r7              ! its last command
     or      r7, r2
@@ -1498,7 +1501,6 @@ prof_copy_e:
     mov     r6, r0
     or      r1, r0
     mov.l   r0, @(24, r9)       ! x0 y1
-    mov.l   r12, @(28, r9)      ! w7
     NEXT
     rts
     nop
