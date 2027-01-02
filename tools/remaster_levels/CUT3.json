@@ -1,5 +1,7 @@
 {
  "about": "The cutscene after Natla's Mines. Andreas' rule: an object of several textures is all old or all new.",
+ "match_objects": true,
+ "whole_sides": true,
  "old_pictures": {
   "water, see-through: the remaster draws it another way": [
    528,

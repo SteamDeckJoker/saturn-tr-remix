@@ -16,7 +16,9 @@ What belongs to what, and which objects stay old, is chosen by level, tools/rema
 "items" {object type: TRM name}, "statics" and "bridges" {static mesh, object type: how far off its faces the
 remaster's may lie, units}, "walls" the pictures of walls and floors, never part of an object, "vines" the
 PlayStation's object textures of them and "leaves" the picture of a wall of leaves, "old_objects" {why: labels, as
-printed here}. An old object keeps every one of its textures, also those it shares.
+printed here}. An old object keeps every one of its textures, also those it shares; "old_textures" {why: object
+textures} keeps single ones. "match_objects" brings an object to the original's colour, not to its brightness alone;
+"whole_sides" takes textures that lie on several sides of it from the same side.
 The file holds game data: it stays out of the repository.
 """
 import collections
@@ -71,7 +73,7 @@ class Rooms:
         """Whether a room's list of index ranges is here, going on from index last."""
         count, kind = struct.unpack_from("<2I", b, at)
         a = struct.unpack_from("<6I", b, at + 24)
-        if not (0 < count < 16 and kind < 8 and a[0] == last and a[2] == a[0] + a[1] and a[4] == a[2] + a[3]
+        if not (0 < count < 16 and kind < 16 and a[0] == last and a[2] == a[0] + a[1] and a[4] == a[2] + a[3]
                 and a[4] + a[5] >= max(last, 1)):
             return False
         # the first one is searched for: a closer look
@@ -207,7 +209,9 @@ def faces_of(job):
         colour, met, live = seen(folder, psx, mesh, corners, which, triangles, deep, not solid.all(), walls)
         p = np.array([mesh.vertices[k] for k in corners[:3]], float)
         size = np.linalg.norm(np.cross(p[1] - p[0], p[2] - p[0]))
-        out.append((which, label, (met & live).sum() / max(live.sum(), 1), size, gamma(colour) * 31, met, live))
+        n = np.cross(p[1] - p[0], p[2] - p[0]) / (size + 1e-9)
+        out.append((which, label, (met & live).sum() / max(live.sum(), 1), size, gamma(colour) * 31, met, live,
+                    (tuple(n.round(1) + 0.), round(float(p[0] @ n)))))
     return out
 
 
@@ -253,18 +257,27 @@ def main():
         jobs += [(f"bridge {kind}", models[kind],
                   there.around(psx.rooms[i["room"]], [i["x"], i["y"], i["z"]], i["rotation"] * np.pi / 32768), deep)
                  for i in [i for i in psx.items if i["type"] == kind][1:2]]
-    found = collections.defaultdict(list)
+    found, shown = collections.defaultdict(list), {}
     with multiprocessing.Pool() as pool:
         for faces in pool.imap(faces_of, [(folder, psx, walls, *job) for job in jobs], 1):
             for face in faces:
                 found[face[0]].append(face)
+            if chosen.get("whole_sides"):       # what each side of it shows in all, the best of its textures' faces
+                for side in {f[7] for f in faces}:
+                    best = {}
+                    for f in faces:
+                        if f[7] == side:
+                            best[f[0]] = max(best.get(f[0], 0), f[2])
+                    shown.update({id(f): round(sum(best.values()), 1) for f in faces if f[7] == side})
     with np.load(rooms_file) as file:
         everything = {f[1] for m in psx.models if m["type"] for mesh in meshes[m["start"]:m["start"] + m["count"]]
                       for f in mesh.quads + mesh.triangles if f[1] >= 256}
         same = like_rooms(lvl, psx, {n: file[n] for n in file.files}, sorted(everything | set(found)))
     taken, by = {}, collections.defaultdict(list)
     for which, faces in sorted(found.items()):
-        _, label, cover, _, rgb, met, live = max(faces, key=lambda f: (round(f[2] * 10), f[3]))
+        good = max(f[2] for f in faces) - .15
+        _, label, cover, _, rgb, met, live, _ = max(faces, key=lambda f: (shown and f[2] >= good, shown.get(id(f), 0),
+                                                                          round(f[2] * 10), f[3]))
         was, solid = original(psx, which)
         cut = not solid.all()
         if which in same or ((met & solid).sum() <= .25 * solid.sum() if cut else cover <= .6):
@@ -272,10 +285,10 @@ def main():
         taken[which] = rgb, met, live, cut, label
         by[label].append((rgb[met], was[solid]))
     art = {}
-    # one change of brightness an object, to the original's
-    gain = {label: float(np.clip(texart.lum(np.concatenate([b for _, b in parts])).mean()
-                                 / texart.lum(np.concatenate([a for a, _ in parts])).mean(), .6, 1.7))
-            for label, parts in by.items()}
+    # one change of brightness an object, to the original's, or of each channel
+    means = {label: [np.concatenate([part[k] for part in parts]) for k in (0, 1)] for label, parts in by.items()}
+    gain = {label: np.clip(b.mean(axis=0) / np.maximum(a.mean(axis=0), .5), .6, 1.7) if chosen.get("match_objects")
+            else float(np.clip(texart.lum(b).mean() / texart.lum(a).mean(), .6, 1.7)) for label, (a, b) in means.items()}
     for which, (rgb, met, live, cut, label) in taken.items():
         was, solid = original(psx, which)
         rgb = np.clip(rgb * gain[label], 0, 31)
@@ -299,10 +312,11 @@ def main():
             rgb *= light[solid].mean() / texart.lum(rgb[solid]).mean()
             art[which] = np.concatenate([np.clip(rgb, 0, 31), solid[..., None]], axis=2)
     kept = {which for which, faces in found.items() if any(f[1] in old for f in faces)}
+    kept |= {which for group in chosen.get("old_textures", {}).values() for which in group}
     for which in kept & set(art):
         del art[which]
     print(f"{name}: {len(art)} object textures the remaster's, {len(set(same) & set(art))} of them as in the rooms: {sorted(art)}")
-    print(f"{name}: kept {sorted(set(found) - set(art))}; light x", {k: round(v, 2) for k, v in gain.items()})
+    print(f"{name}: kept {sorted(set(found) - set(art))}; light x", {k: np.round(v, 2).tolist() for k, v in gain.items()})
     np.savez_compressed(out, **{str(i): a.astype(np.float32) for i, a in art.items()})
 
 

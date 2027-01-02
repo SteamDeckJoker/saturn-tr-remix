@@ -1,5 +1,7 @@
 {
  "about": "Sanctuary of the Scion. Andreas' rule: an object of several textures is all old or all new.",
+ "match_objects": true,
+ "whole_sides": true,
  "old_pictures": {
   "water, see-through: the remaster draws it another way, its pictures here are paintings and the like": [
    158,
