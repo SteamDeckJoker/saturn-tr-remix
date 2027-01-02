@@ -10,11 +10,17 @@
  "items": {"35": "FALLING_BLOCK_4_5_6", "37": "SPIKES", "42": "TEETH_TRAP", "48": "MOVABLE_BLOCK_4_5_6", "49":
   "MOVABLE_BLOCK_2", "55": "SWITCH_TYPE1_5_6", "57": "DOOR_11", "58": "DOOR_12", "59": "DOOR_13", "60": "DOOR_41", "61":
   "DOOR_19", "62": "DOOR_8R", "63": "DOOR_20", "118": "PUZZLE_HOLE1_6", "122": "PUZZLE_DONE1_6"},
- "statics": {"10": 150, "11": 150, "12": 150, "13": 150, "14": 150, "15": 150, "16": 150, "17": 150, "18": 150, "19":
-  150, "20": 150, "21": 150, "22": 150, "23": 150, "24": 150, "25": 150, "26": 150, "27": 150, "28": 150, "29": 150,
-  "30": 150, "31": 150, "32": 150, "33": 150},
+ "statics": {"30": 150},
  "walls": [262, 263, 264, 265, 266, 267, 268, 272, 275, 277, 278, 279, 282, 283, 284, 287, 288, 290, 292, 296, 301, 302,
   303, 310, 311, 312, 313, 314, 315, 316, 318, 319, 320, 321, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335,
   337, 338, 339, 340, 341, 342, 343, 344, 346, 347, 349, 350, 351, 352, 353, 354, 355, 356, 357, 358, 359, 360, 361,
-  362, 363, 364, 365]
+  362, 363, 364, 365],
+ "old_objects": {
+  "gates and grates: thinner drawing, duller colours": ["DOOR_20"],
+  "the ring or the wreath is gone": ["DOOR_11", "DOOR_12", "DOOR_13", "DOOR_41"],
+  "blotchy": ["MOVABLE_BLOCK_4_5_6"],
+  "the model there is another, its picture smears or misses": ["SPIKES"],
+  "key and puzzle holes get hard to make out": ["PUZZLE_HOLE1_6", "PUZZLE_DONE1_6"],
+  "other models there (plants, bones, statues, furniture), of which the old faces show shreds": ["static 10", "static 11", "static 12", "static 13", "static 14", "static 15", "static 16", "static 17", "static 18", "static 19", "static 20", "static 21", "static 22", "static 23", "static 24", "static 25", "static 26", "static 27", "static 28", "static 29", "static 31", "static 32", "static 33"]
+ }
 }

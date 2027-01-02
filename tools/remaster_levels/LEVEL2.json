@@ -10,9 +10,17 @@
   "SWITCH_TYPE1", "56": "SWITCH_TYPE2_2", "57": "DOOR_3", "58": "DOOR_2", "59": "DOOR_27", "60": "DOOR_30", "61":
   "DOOR_1", "62": "DOOR_1R", "65": "TRAPDOOR_2_7A", "118": "PUZZLE_HOLE1_2", "122": "PUZZLE_DONE1_2", "137":
   "KEY_HOLE1_2"},
- "statics": {"6": 150, "8": 150, "10": 150, "11": 150, "12": 150, "14": 150, "15": 150, "30": 150, "31": 150, "33":
-  150},
  "walls": [65, 81, 106, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144,
   145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171,
-  172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194]
+  172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194],
+ "old_objects": {
+  "the carved doors lose their carving": ["DOOR_1", "DOOR_1R", "DOOR_2"],
+  "the figure on the door fades": ["DOOR_3"],
+  "gates and grates: thinner drawing, duller colours": ["DOOR_27"],
+  "far too small": ["DARTS", "DART_EMITTER"],
+  "blotchy": ["MOVABLE_BLOCK"],
+  "the model there is another, its picture smears or misses": ["PENDULUM", "SWITCH_TYPE2_2"],
+  "key and puzzle holes get hard to make out": ["KEY_HOLE1_2", "PUZZLE_HOLE1_2", "PUZZLE_DONE1_2"],
+  "other models there (plants, bones, statues, furniture), of which the old faces show shreds": ["static 6", "static 8", "static 10", "static 11", "static 12", "static 14", "static 15", "static 30", "static 31", "static 33"]
+ }
 }

@@ -226,6 +226,13 @@ def seen(folder, psx, mesh, corners, which, triangles, deep, cut, walls):
         texel(live) * 2 >= SAMPLES ** 2
 
 
+def beside(mesh, triangles, deep):
+    """The triangles that lie within deep of a mesh's box."""
+    corners, (x, t, pictures) = np.array(mesh.vertices, float), triangles
+    near = ((x.max(axis=1) > corners.min(axis=0) - deep) & (x.min(axis=1) < corners.max(axis=0) + deep)).all(axis=1)
+    return x[near], t[near], pictures[near]
+
+
 def faces_of(job):
     """Each face of one placed object: (object texture, label, how much of it is met, its size, picture, ...)."""
     folder, psx, walls, label, mesh, triangles, deep = job
@@ -305,7 +312,8 @@ def main():
                  for i in [i for i in psx.items if i["type"] == kind][1:2]]
     found = collections.defaultdict(list)
     with multiprocessing.Pool() as pool:
-        for faces in pool.imap(faces_of, [(folder, psx, walls, *job) for job in jobs], 1):
+        for faces in pool.imap(faces_of, [(folder, psx, walls, label, mesh, beside(mesh, triangles, deep), deep)
+                                           for label, mesh, triangles, deep in jobs], 1):
             for face in faces:
                 found[face[0]].append(face)
     with np.load(rooms_file) as file:
