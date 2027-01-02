@@ -35,6 +35,7 @@ FLAT = (trsat.MESH_T_COLOR, trsat.MESH_R_COLOR)
 CLEAR = (trsat.MESH_T_TEX_TRANSP, trsat.MESH_R_TRANSP, trsat.MESH_R_FLIP_TRANSP)
 FINEST = .3     # texels to a unit, before the pictures are made to fit
 WIDTHS, HEIGHTS = (8, 16, 24, 32, 48, 64), (2, 4, 6, 8, 12, 16, 24, 32, 48, 64)
+MARGIN = 3072       # bytes they stay under what the old ones took: the gaps before colour tables, and a slot is 2048
 TABLES = 8          # colour tables a creature, at most; its like take theirs together (LIKE)
 LIKE = {"vole": "rat", "lioness": "lion"}
 ALIKE = 1.2         # of 31: pictures less than this apart on the whole are one, more where there are too many
@@ -358,7 +359,7 @@ def skinned(lvl, path, lit, extra=0):
     budget, entries = old_bytes(lvl, [meshes[i].faces[k] for i, k in mine], [
         face for i, mesh in enumerate(meshes) for k, face in enumerate(mesh.faces)
         if (i, k) not in mine and (lvl.mesh_offsets[i] not in new or i in {j for j, _ in mine})])
-    budget += extra
+    budget += extra - MARGIN
     sets = []
     for of, faces in jobs.values():
         faces.sort(key=lambda f: -f[5])
