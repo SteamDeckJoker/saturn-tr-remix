@@ -81,6 +81,14 @@ def spread(lights, count, variants):
     return best
 
 
+def light_log(light):
+    """A light's logarithm as the game's colour RAM takes it: what's past 16, a texture as it is, half as much
+    (renderer/faces.cpp contrastCode), and all by 5/4, the power the game then raises the colours to (render.cpp
+    hueContrast)."""
+    past = math.log(max(light / 16, 1))
+    return (math.log(max(light, .5) / BASE) - past / 2) / 1.25
+
+
 def between(step, variants):
     """The variants' lights about a palette's."""
     return (np.arange(variants) + .5) / variants * step - step / 2
@@ -93,7 +101,7 @@ class Sharing:
         self.palettes, self.room = palettes, room
         self.lights, self.tiles_of = {}, {}
         for tex, turned, col, row, _, _, corners in tiles.values():
-            self.lights.setdefault(tex, []).append(math.log(max(sum(corners) / 4, .5) / BASE))
+            self.lights.setdefault(tex, []).append(light_log(sum(corners) / 4))
             self.tiles_of.setdefault(tex, set()).add((turned, col, row))
         self.lights = {t: np.array(v) for t, v in self.lights.items()}
         self.colours = {t: rgb(colours[t]) for t in self.lights}
@@ -231,7 +239,7 @@ def build(tiles, pictures, colours, palettes, room):
     pick = {}
     for key, (tex, turned, col, row, flip_h, flip_v, corners) in tiles.items():
         g = group_of[tex]
-        light = math.log(max(sum(corners) / 4, .5) / BASE)
+        light = light_log(sum(corners) / 4)
         _, p, i = min((abs(at + real[tex, turned, i] - light), p, i)
                       for p, at in enumerate(at_light[g]) for i in range(len(variants[g])))
         pick[key] = first[g] + p, (tex, turned, col, row, i)
@@ -240,7 +248,7 @@ def build(tiles, pictures, colours, palettes, room):
             a, b, c, d = b, a, d, c
         if flip_v:
             a, b, c, d = d, c, b, a
-        logs = [math.log(max(v, .5) / BASE) for v in (a, b, c, d)]
+        logs = [light_log(v) for v in (a, b, c, d)]
         q = min(range(len(at_light[g])), key=lambda p: abs(at_light[g][p] - (max(logs) + min(logs)) / 2))
         near = [v - at_light[g][q] for v in logs]
         worth = (sharing.luma[tex] * math.exp(light)) ** 2
