@@ -377,7 +377,7 @@ static void facesMeshExact(const FaceSet* set, const Vertex* vertices, uint32_t 
         list->heads -= by;
         list->tails -= by;
         if ((uint8_t*)list->cmd != cmd) {
-            *(uint16_t*)(cmd + 30) = uint16_t((past ? 0 : sum >> 12 & 15) << 1
+            *(uint16_t*)(cmd + 30) = uint16_t((past ? 0 : sum >> 12 & 15) << 1 | 1     // (1: a place, frame.cpp placesAlone)
 #ifdef DEPTH_STUDY
                                               | (i + 1) << 5    // which face, for the tools
 #endif
