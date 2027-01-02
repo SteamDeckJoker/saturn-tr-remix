@@ -80,8 +80,12 @@ static BupStub* gStub;
 static BupConfig gConfig[3];
 static int32_t gDevice;         // the device files go to; -1: none (saving off)
 
+// It masks the SCU's interrupts while it reads or writes, for fields on end. The Saturn holds back what comes
+// meanwhile, but not everything that plays the disc does: VDP1's end lost there, no list would be uploaded again
+// (Load Game's blue screen, Andreas, 2027-01-02). So VDP1 is done first, and no plot starts till the library is.
 static void init()
 {
+    vdp1WaitDrawn();
     uint32_t* area = (uint32_t*)renderBorrow();
     smpcCommand(SMPC_RESDISA);
     BUP_INIT(area, area + 4096, gConfig);
