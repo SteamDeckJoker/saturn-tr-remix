@@ -23,10 +23,12 @@ import trpsx  # noqa: E402
 import trsat  # noqa: E402
 
 
-# The pictures of paw prints in the snow: next to invisible at the Saturn's size, so deepened()
+# The pictures of paw prints in the snow: next to invisible at the Saturn's size, so they are the plain snow
+# with the PlayStation's prints on it (printed)
 PAW_PRINTS = {75, 76, 77, 78, 79, 85}
-SNOW = 64           # the plain snow under them
-PAW_LIGHT = float(os.environ.get("PAW_LIGHT", "11"))     # the light of 31 their darkest texels get (the PlayStation's: about that)
+SNOW = 64           # the plain snow
+SNOW_COLOURS = 12   # of a picture's 16 what the snow takes, the same ones in all of these so that none is tinted
+PRINT_LIGHT = 22    # of 31: the PlayStation's texels darker than this are its prints, lighter ones its snow
 
 
 class Phd:
@@ -99,14 +101,21 @@ def reduced(path, size=64):
     return gamma(a.reshape(size, n, size, n, 3).mean(axis=(1, 3))) * 31
 
 
-def deepened(a, snow, darkest=PAW_LIGHT):
-    """A picture of paw prints with them darker: where it is darker than the plain snow it was drawn on, so that its
-    darkest hundredth has the light given. The snow itself stays."""
-    light, ground = texart.lum(a), texart.lum(snow)
-    depth = np.maximum(ground - light - 0.8, 0)      # 0.8: the two snows' own differences
-    wanted = depth * (ground.mean() - darkest) / max(np.percentile(depth, 99), 1e-3)
-    dark = np.where(depth > 0, np.minimum(light, np.maximum(ground - wanted, darkest)), light)
-    return a * (dark / np.maximum(light, 1e-3))[..., None]
+def snow_fitted(snow):
+    """The plain snow in SNOW_COLOURS colours."""
+    table = np.round(texart.kmeans_colors(snow, SNOW_COLOURS))
+    return table[((snow[:, :, None] - table) ** 2 * texart.WEIGHTS).sum(axis=-1).argmin(axis=-1)]
+
+
+def printed(snow, was):
+    """The snow with the prints of the PlayStation's picture, as they are there but for the white around them and
+    for single dark texels of its snow."""
+    from scipy import ndimage
+    dark = texart.lum(was) < PRINT_LIGHT
+    parts, n = ndimage.label(dark, np.ones((3, 3)))
+    size = ndimage.sum(dark, parts, range(n + 1))
+    near = ndimage.binary_dilation(dark & (size[parts] >= 4), np.ones((3, 3)), iterations=2)     # a print's toes stand apart
+    return np.where((dark & near)[..., None], was, snow)
 
 
 def main():
@@ -114,7 +123,7 @@ def main():
     lvl, psx = trsat.load(data_dir, name), trpsx.load(psx_dir, name)
     pc = Phd(os.path.join(folder, "DATA", name + ".PHD"))
     numbers = pictures_of(os.path.join(folder, "DATA", name + ".TEX"))
-    tiles, art, ours, theirs = {}, {}, [], []
+    tiles, art, ours, theirs, prints = {}, {}, [], [], {}
     ps1 = ps1art.faces_there(lvl, psx)
     for i, which in sorted(ps1art.faces_there(lvl, pc).items()):
         which = which.most_common(1)[0][0]
@@ -125,20 +134,27 @@ def main():
             continue
         if number not in tiles:
             tiles[number] = reduced(os.path.join(folder, "TEX", f"{number}.DDS"))
-            if number in PAW_PRINTS:
-                tiles[number] = deepened(tiles[number], reduced(os.path.join(folder, "TEX", f"{SNOW}.DDS")))
         art[i] = tiles[number][y0 & 63:(y0 & 63) + y1 - y0, x0 & 63:(x0 & 63) + x1 - x0]
         was = psx.object_textures[ps1[i].most_common(1)[0][0]]
         px0, py0, px1, py1 = ps1art.rect(was)
         rows = np.frombuffer(psx.tiles[was["tile"]], dtype=np.uint8).reshape(256, 128)[py0:py1]
         texels = np.stack([rows & 15, rows >> 4], axis=2).reshape(py1 - py0, 256)[:, px0:px1]
+        was = texart.to_rgb(psx.cluts[was["clut"]])[texels]
+        if number in PAW_PRINTS | {SNOW}:
+            prints[i] = (number, y0 & 63, x0 & 63, was)
         faces = sum(ps1[i].values())
         ours.append((faces, art[i].reshape(-1, 3).mean(axis=0)))
-        theirs.append((faces, texart.to_rgb(psx.cluts[was["clut"]])[texels].reshape(-1, 3).mean(axis=0)))
+        theirs.append((faces, was.reshape(-1, 3).mean(axis=0)))
     mean = [sum(n * m for n, m in side) / sum(n for n, _ in side) for side in (ours, theirs)]
     gain = mean[1] / mean[0]
+    art = {i: np.clip(a * gain, 0, 31) for i, a in art.items()}
+    if prints:
+        snow = snow_fitted(np.clip(reduced(os.path.join(folder, "TEX", f"{SNOW}.DDS")) * gain, 0, 31))
+    for i, (number, y, x, was) in prints.items():
+        part = snow[y:y + was.shape[0], x:x + was.shape[1]]
+        art[i] = part if number == SNOW else printed(part, was)
     print(f"{name}: {len(art)} of {len(lvl.room_textures)} room textures, {len(tiles)} pictures; channels x {gain.round(3)}")
-    np.savez_compressed(out, **{str(i): np.clip(a * gain, 0, 31).astype(np.float32) for i, a in art.items()})
+    np.savez_compressed(out, **{str(i): a.astype(np.float32) for i, a in art.items()})
 
 
 if __name__ == "__main__":
