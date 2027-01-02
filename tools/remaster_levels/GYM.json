@@ -2,7 +2,7 @@
  "about": "Lara's home. Andreas' rule: an object of several textures is all old or all new.",
  "other_pictures": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 20, 21, 22, 39, 56, 59, 60, 61, 62],
  "old_pictures": {
-  "the hall's panelling: the pieces with windows and paintings exist only old": [17, 34],
+  "the hall's panelling: the pieces with windows and paintings exist only old": [17, 19, 34],
   "crates: their tops exist only old": [37, 41],
   "the numbers' mesh goes flat": [38, 43, 44, 45, 46],
   "painted friezes, another picture in the remaster": [53, 55],

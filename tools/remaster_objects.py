@@ -40,19 +40,21 @@ SAMPLES = 2         # a texel's, each way
 
 class Rooms:
     """A TRG file's rooms: triangles of (room's x, level's y, room's z), texture coordinates and pictures."""
-    def __init__(self, path):
+    def __init__(self, path, rooms):
         with open(path, "rb") as f:
             b = f.read()
         words = np.frombuffer(b[:0x40000], "<u4")
-        at = next(i for i in range(128, len(words) - 20) if self.record(b, i * 4, 0) and 1 < words[i - 1] < 400) * 4
-        self.rooms, last = [], 0
-        for _ in range(struct.unpack_from("<I", b, at - 4)[0]):
-            while not self.record(b, at, last):
-                at += 4
+        at = next(i for i in range(128, len(words) - 20) if self.record(b, i * 4, 0) and words[i - 1] < 400) * 4
+        lists, last = [], 0
+        while True:         # a room's list is a few words after the one before; rooms with nothing in them have none
+            near = next((k for k in range(at, at + 4096, 4) if self.record(b, k, last)), None)
+            if near is None:
+                break
+            at = near
             first, count = last, struct.unpack_from("<I", b, at)[0]
             at += 4 + 44 * count
             last = sum(struct.unpack_from("<2I", b, at - 8))
-            self.rooms.append((first, last))
+            lists.append((first, last))
         while True:         # the picture numbers: the list after which the indices and vertices end the file
             count = struct.unpack_from("<I", b, at)[0]
             after = (at + 4 + 2 * count + 3) & ~3
@@ -66,15 +68,30 @@ class Rooms:
         v = np.frombuffer(b, np.uint8, offset=len(b) - 20 * vertices).reshape(-1, 20)
         self.xyz = v[:, :6].copy().view("<i2").astype(float)
         self.picture, self.uv = v[:, 11].astype(int) - 1, v[:, [15, 19]] / 255
+        # which room each list is: the one among the next few with the most of its corners
+        held = [set(map(tuple, self.xyz[np.unique(self.index[first:last])].astype(int))) for first, last in lists]
+        self.rooms = []
+        for room in rooms:
+            corners = {v[:3] for v in room.vertices}
+            share, _, k = max(((len(corners & held[k]) / max(len(corners), 1), -abs(k - room.index), k)
+                               for k in range(max(room.index - 8, 0), min(room.index + 3, len(lists)))), default=(0, 0, 0))
+            self.rooms.append(lists[k] if share > .3 else (0, 0))
 
     @staticmethod
     def record(b, at, last):
         """Whether a room's list of index ranges is here, going on from index last."""
         count, kind = struct.unpack_from("<2I", b, at)
         a = struct.unpack_from("<6I", b, at + 24)
-        if not (0 < count < 16 and kind < 16 and a[0] == last and a[2] == a[0] + a[1] and a[4] == a[2] + a[3]
+        if not (0 < count < 64 and kind < 16 and a[0] == last and a[2] == a[0] + a[1] and a[4] == a[2] + a[3]
                 and a[4] + a[5] >= max(last, 1)):
             return False
+        if at + 4 + 44 * count > len(b):
+            return False
+        for k in range(1, count):       # its other lists go on where the one before ends
+            there = at + 4 + 44 * k
+            if struct.unpack_from("<I", b, there)[0] >= 16 or \
+                    struct.unpack_from("<I", b, there + 20)[0] != sum(struct.unpack_from("<2I", b, there - 8)):
+                return False
         # the first one is searched for: a closer look
         return last > 0 or a[4] < 200000 and all(f == 0 or 1e-3 < f < 100 for f in struct.unpack_from("<4f", b, at + 8))
 
@@ -268,7 +285,7 @@ def main():
     old = {label for group in chosen.get("old_objects", {}).values() for label in group}
     lvl, psx = trsat.load(data_dir, name), trpsx.load(psx_dir, name)
     meshes = trpsx.meshes(psx)
-    there = Rooms(os.path.join(folder, "DATA", name + ".TRG")) if statics or bridges else None
+    there = Rooms(os.path.join(folder, "DATA", name + ".TRG"), psx.rooms) if statics or bridges else None
     models = {m["type"]: meshes[m["start"]] for m in psx.models}
     jobs = []
     for s in psx.static_meshes:
