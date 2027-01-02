@@ -1639,7 +1639,9 @@ struct StartInfo
     uint8 bigMedis;
     uint8 scions;
     uint8 available;    // reached: the passport's Load Game lists it
+    uint8 crystals;     // save crystals carried (object.h Crystal); a save from before them has 0 here, it was padding
 };
+static_assert(sizeof(StartInfo) == 2 * WEAPON_MAX + 8, "the saved game's layout");
 
 // A box of ammo's rounds (retail's Inv_AddItem, 060196d8): 2 shotgun shots
 // of 6 pellets, 50 magnum rounds, 100 Uzi rounds.

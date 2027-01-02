@@ -426,6 +426,19 @@ void drawHUD(Lara* lara)
 
     drawPickups();
 
+    // a save crystal taken: how many she has now
+    if (inventory.crystalShown > 0)
+    {
+        static uint32 last;
+        if (last != gSaveGame.time) {
+            last = gSaveGame.time;
+            inventory.crystalShown--;
+        }
+        char buf[24] = "Save Crystals ";
+        int2str(inventory.counts[SLOT_CRYSTAL], buf + 14);
+        drawText(-16, LAYOUT_HEIGHT - 16, buf, TEXT_ALIGN_RIGHT);
+    }
+
     // the rounds of the gun drawn, but the pistols', and none in the bonus
     // game (retail's DrawAmmoInfo, 06015f8c)
     if (lara->extraL->weaponState == WEAPON_STATE_READY && !gProgress.bonus)

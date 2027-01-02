@@ -978,6 +978,9 @@ struct CinematicObject : Object
 // collision): it spins and bobs on its own animation from the level's start.
 // Lara beside it, standing, guns away, Action: it goes, and "Save Game?" saves
 // her position with it gone; a NO brings it back.
+// That is Original's. In the other looks (common.h crystalsCarried) it is taken
+// by touch, as the PlayStation's Tomb Raider III has it, and carried along:
+// each in the ring is a save anywhere (game.h laraSaveSpot).
 struct Crystal : Object
 {
     Crystal(Room* room) : Object(room)
@@ -989,6 +992,18 @@ struct Crystal : Object
     {
         if ((flags & ITEM_FLAG_STATUS) == ITEM_FLAG_STATUS_INVISIBLE)
             return;
+
+        if (crystalsCarried())
+        {
+            if (lara->health > 0 && collideBounds(lara, cinfo))
+            {
+                flags = (flags & ~ITEM_FLAG_STATUS) | ITEM_FLAG_STATUS_INVISIBLE;
+                inventory.add(ITEM_CRYSTAL);
+                inventory.crystalShown = 75;
+                soundPlay(SND_HEALTH, NULL);
+            }
+            return;
+        }
 
         collideDefault(lara, cinfo);
 

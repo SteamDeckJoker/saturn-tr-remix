@@ -2886,20 +2886,28 @@ static void crystalFace(uint8* out, const uint8* ring, const int32 (&a)[2], cons
 // the world, its ring unpacked if it wasn't the last.
 static void crystalNearest(const int32_t* m, const int32_t* view)
 {
-    const int32 tx = m[3] >> FIXED_SHIFT, ty = m[7] >> FIXED_SHIFT, tz = m[11] >> FIXED_SHIFT;
-    const int32 x = gSceneCamera[0] + ((view[0] * tx + view[4] * ty + view[8] * tz) >> FIXED_SHIFT);
-    const int32 y = gSceneCamera[1] + ((view[1] * tx + view[5] * ty + view[9] * tz) >> FIXED_SHIFT);
-    const int32 z = gSceneCamera[2] + ((view[2] * tx + view[6] * ty + view[10] * tz) >> FIXED_SHIFT);
     int32 nearest = 0;
-    uint32 best = ~0u;
-    for (int32 k = 0; k < gCrystal->crystals; k++)
+    if (gInventoryFrame)
     {
-        const render::CrystalPlace &p = gCrystalPlaces[k];
-        const int32 dx = (p.x - x) >> 6, dy = (p.y - y) >> 6, dz = (p.z - z) >> 6;     // a level's span squared fits
-        const uint32 d = uint32(dx * dx + dy * dy + dz * dz);
-        if (d < best) {
-            best = d;
-            nearest = k;
+        // in the ring, one she carries: as the last seen shone, or the level's first
+        nearest = X_MAX(gCrystalNearest, 0);
+    }
+    else
+    {
+        const int32 tx = m[3] >> FIXED_SHIFT, ty = m[7] >> FIXED_SHIFT, tz = m[11] >> FIXED_SHIFT;
+        const int32 x = gSceneCamera[0] + ((view[0] * tx + view[4] * ty + view[8] * tz) >> FIXED_SHIFT);
+        const int32 y = gSceneCamera[1] + ((view[1] * tx + view[5] * ty + view[9] * tz) >> FIXED_SHIFT);
+        const int32 z = gSceneCamera[2] + ((view[2] * tx + view[6] * ty + view[10] * tz) >> FIXED_SHIFT);
+        uint32 best = ~0u;
+        for (int32 k = 0; k < gCrystal->crystals; k++)
+        {
+            const render::CrystalPlace &p = gCrystalPlaces[k];
+            const int32 dx = (p.x - x) >> 6, dy = (p.y - y) >> 6, dz = (p.z - z) >> 6;     // a level's span squared fits
+            const uint32 d = uint32(dx * dx + dy * dy + dz * dz);
+            if (d < best) {
+                best = d;
+                nearest = k;
+            }
         }
     }
     if (nearest == gCrystalNearest)
@@ -2921,7 +2929,7 @@ static void crystalNearest(const int32_t* m, const int32_t* view)
 static void crystalShine()
 {
     gCrystalStaged = false;
-    if (!gCrystal || gInventoryFrame)
+    if (!gCrystal)
         return;
     const render::DrawList &list = render::drawsList();
     const render::DrawXform* xforms = render::poseXforms();
@@ -2957,12 +2965,13 @@ static void crystalShine()
     const uint8* faces = (const uint8*)(&c + 1);
     const int8* normals = (const int8*)(faces + 4 * c.faces);
     const uint8* picture = gCrystalRing;
+    const int32 shift = FIXED_SHIFT - gInventoryFrame;    // the ring draws it half as big (inventory.h drawSlot)
     int32 at[CRYSTAL_VERTICES_MAX][2];       // each vertex's place in the ring, texels << 16
     for (int32 k = 0; k < c.vertices; k++)
     {
         const int32 x = normals[4 * k], y = normals[4 * k + 1], w = normals[4 * k + 2];
-        const int32 nx = X_CLAMP((m[0] * x + m[1] * y + m[2] * w) >> FIXED_SHIFT, -127, 127);
-        const int32 ny = X_CLAMP((m[4] * x + m[5] * y + m[6] * w) >> FIXED_SHIFT, -127, 127);
+        const int32 nx = X_CLAMP((m[0] * x + m[1] * y + m[2] * w) >> shift, -127, 127);
+        const int32 ny = X_CLAMP((m[4] * x + m[5] * y + m[6] * w) >> shift, -127, 127);
         at[k][0] = ahead + nx * spread;
         // half a row within the ring: crystal.s's wraps of u carry into v a little
         at[k][1] = X_CLAMP(level + ny * CRYSTAL_SPREAD, 1 << 15, (CRYSTAL_RING_H << 16) - (1 << 15));

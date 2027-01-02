@@ -4069,6 +4069,9 @@ struct Lara : ItemObj
                     soundPlay(SND_HEALTH, NULL);
                 }
                 break;
+            case SLOT_CRYSTAL:
+                inventory.openSave(this, NULL, false);
+                break;
             default: return false;
         }
         return true;

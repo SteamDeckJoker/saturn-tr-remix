@@ -287,8 +287,12 @@ static void saveLoadHere()
 }
 
 // as a crystal takes a save: Lara standing on the ground, her hands free (object.h Crystal)
+// SAVEANY=1: wherever the ring saves with a crystal she carries (game.h laraSaveSpot)
 static bool saveSpot()
 {
+    static const bool any = getenv("SAVEANY") != NULL;
+    if (any)
+        return gameInPlay() && laraSaveSpot();
     const Lara* lara = players[0];
     return gameInPlay() && gLevelID != LVL_TR1_GYM && lara->health > 0 && lara->state == Lara::STATE_STOP &&
            !(lara->flags & ITEM_FLAG_GRAVITY) && lara->extraL->weaponState == WEAPON_STATE_FREE;

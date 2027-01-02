@@ -150,6 +150,15 @@ uint32 osLowLeft()
     return LOW_LEVEL_TOP - uint32(gLowFree);
 }
 
+// the big levels' path searches come from high work RAM where low leaves too little (saturn/os.cpp)
+void* osCellsAlloc(uint32 bytes)
+{
+    return osLowLeft() < bytes + 48 * 1024 ? calloc(1, bytes) : osLowAlloc(bytes);
+}
+
+bool gExpansion = true, gMuseumHere = false;
+void renderDoors() {}
+
 static const char* gDataDir = ".";
 
 static void lowRamMap()
@@ -1009,6 +1018,22 @@ int main(int argc, char** argv)
                 }
                 printf("\n");
             }
+        }
+    }
+
+    // CRYSTALS=1: the save crystals, each its room, place, and what stands within a step of the floor below
+    if (getenv("CRYSTALS"))
+    {
+        const Model &model = level.models[ITEM_CRYSTAL];
+        printf("crystals: model %d meshes, mesh %d\n", model.count, model.start);
+        for (int32 i = 0; i < level.itemsCount; i++)
+        {
+            if (items[i].type != ITEM_CRYSTAL)
+                continue;
+            const vec3i &p = items[i].pos;
+            printf("crystal %d room %d%s at %d %d %d, floor %d\n", i, int32(items[i].room - rooms),
+                   ROOM_FLAG_WATER(items[i].room->info->flags) ? " water" : "", p.x, p.y, p.z,
+                   items[i].room->getSector(p.x, p.z)->getFloor(p.x, p.y, p.z));
         }
     }
 

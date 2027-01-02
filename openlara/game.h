@@ -400,6 +400,7 @@ bool levelStartTake(LevelID id)
         const uint8 ps1Colours = gProgress.ps1Colours, shadows = gProgress.shadows;
         memcpy(&gProgress, e + 12, sizeof(Progress));
         gProgress.position = 0;
+        gProgress.starts[id].crystals = 1;  // the run had none to carry
         gProgress.ps1Colours = ps1Colours;
         gProgress.shadows = shadows;
         gRandSeedLogic = int32(startWord(e + 4));
@@ -459,6 +460,45 @@ bool readSaveProgress(Progress &progress, uint8 &level)
     gSaveGame = game;
     gProgress = keep;
     return ok;
+}
+
+// Where she may save with a crystal she carries: on her feet or afloat, nothing of hers half done (a jump, a fall, a
+// climb, a push, under water with her air running out), no effect of the level's under way (none is saved, and the
+// flicker's last flips would be lost), and not on a floor that is giving way nor with a boulder rolling near.
+LEVEL_LOW bool laraSaveSpot()
+{
+    const Lara* lara = players[0];
+    if (!lara || lara->health <= 0 || gMuseum >= 0 || gLevelID == LVL_TR1_GYM || gEffect != FX_NONE || !osBackupOn())
+        return false;
+    const int32 weapon = lara->extraL->weaponState;
+    if ((lara->flags & ITEM_FLAG_GRAVITY) || (weapon != WEAPON_STATE_FREE && weapon != WEAPON_STATE_READY))
+        return false;
+    switch (lara->state)
+    {
+        case Lara::STATE_STOP:
+        case Lara::STATE_WALK:
+        case Lara::STATE_RUN:
+        case Lara::STATE_BACK:
+        case Lara::STATE_TURN_RIGHT:
+        case Lara::STATE_TURN_LEFT:
+        case Lara::STATE_TURN_FAST:
+        case Lara::STATE_STEP_RIGHT:
+        case Lara::STATE_STEP_LEFT:
+        case Lara::STATE_SURF_TREAD:
+        case Lara::STATE_SURF_SWIM:
+            break;
+        default:
+            return false;
+    }
+    for (const ItemObj* item = ItemObj::sFirstActive; item; item = item->nextActive)
+    {
+        const vec3i d = item->pos - lara->pos;
+        if (item->type == ITEM_TRAP_FLOOR && item->state != TrapFloor::STATE_DOWN && abs(d.x) < 1024 && abs(d.z) < 1024 && abs(d.y) < 1024)
+            return false;
+        if (item->type == ITEM_TRAP_BOULDER && item->hSpeed && abs(d.x) < 8192 && abs(d.z) < 8192 && abs(d.y) < 4096)
+            return false;
+    }
+    return true;
 }
 
 bool gameSave()

@@ -75,6 +75,8 @@ enum InvSlot {
     SLOT_DETAIL,
     SLOT_CONTROLS,
     SLOT_HOME,
+// Save crystals carried: last, so that an older saved game's slots stay where they were (gameSave)
+    SLOT_CRYSTAL,
     SLOT_MAX
 };
 
@@ -142,6 +144,7 @@ const InvItem INV_SLOTS[SLOT_MAX] = {
     { ITEM_INV_DETAIL         , SND_INV_SHOW      ,   424   ,   ANGLE(22)   ,   ANGLE(36)   ,   ANGLE(0)   ,   STR_DETAIL        },
     { ITEM_INV_CONTROLS       , SND_INV_CONTROLS  ,   352   ,   5504        ,   -1536       ,   ANGLE(0)   ,   STR_CONTROLS      },  // retail's 0x06062200
     { ITEM_INV_HOME           , SND_INV_HOME      ,   384   ,   ANGLE(25)   ,   ANGLE(23)   ,   ANGLE(0)   ,   STR_HOME          },
+    { ITEM_CRYSTAL            , SND_INV_SHOW      ,   296   ,   ANGLE(20)   ,   ANGLE(20)   ,   ANGLE(0)   ,   STR_EMPTY         },  // its name: draw()
 };
 
 #define FRAME_PASSPORT 14
@@ -170,6 +173,15 @@ void startInfoModify(LevelID id);
 #else
 #define INVENTORY_LOW
 #endif
+
+// Whether the level's save crystals are taken along and used from the ring: in every look but Original, whose stay
+// where they stand. What she carries waits while Original is played.
+inline bool crystalsCarried()
+{
+    return gPs1Colours != 0;
+}
+
+bool laraSaveSpot();        // game.h
 
 struct Inventory
 {
@@ -247,11 +259,13 @@ struct Inventory
     int32 savePrompt;           // SAVE_ASK, SAVE_RETRY, SAVE_DONE
     bool saveProgressOnly;      // a level's end's: the progress, no position
     ItemObj* saveCrystal;       // the crystal it's for, used up by a save
+    bool saveCarried;           // it's for one of those she carries
 
     // the backup memory's pages at boot (INV_PAGE_BACKUP)
     int32 backupPage;           // BACKUP_PAGE_*
     uint32 backupBlocks;        // the blocks a file takes in the memory the low page is about
     bool backupChecked;         // once, before the first Press START
+    int32 crystalShown;         // ticks left of the count shown as a crystal is taken (draw.h)
     int32 idleTicks;            // Press START's, toward an attract demo
 
     int32 frameIndex;
@@ -348,6 +362,8 @@ struct Inventory
         counts[SLOT_SCION] = s.scions;
         counts[SLOT_MEDIKIT_SMALL] = s.medis;
         counts[SLOT_MEDIKIT_BIG] = s.bigMedis;
+        counts[SLOT_CRYSTAL] = s.crystals;
+        crystalShown = 0;
         numKeys = s.scions;
 
         replaceGuns();
@@ -622,6 +638,9 @@ struct Inventory
                     ADD_SLOT(SLOT_AMMO_UZIS);
                     ADD_SLOT(SLOT_MEDIKIT_BIG);
                     ADD_SLOT(SLOT_MEDIKIT_SMALL);
+                    if (crystalsCarried() && gMuseum < 0) {
+                        ADD_SLOT(SLOT_CRYSTAL);
+                    }
                 }
                 break;
             }
@@ -702,6 +721,7 @@ struct Inventory
     {
         this->lara = lara;
         skipOn = false;
+        crystalShown = 0;   // not in the picture behind the ring
 
         if (page == INV_PAGE_PRESS_START)
         {
@@ -878,6 +898,7 @@ struct Inventory
         timer = progressOnly ? SAVE_WAIT : 0;
         savePrompt = SAVE_ASK;
         saveCrystal = crystal;
+        saveCarried = !crystal && !progressOnly;
         saveProgressOnly = progressOnly;
         optionIndex = 0;
     }
@@ -930,11 +951,14 @@ struct Inventory
             return;
         }
 
+        // the file holds the game as it goes on: with the crystal used
+        counts[SLOT_CRYSTAL] -= saveCarried;
         if (saveProgressOnly ? gameSaveProgress() : gameSave())
         {
             savePrompt = SAVE_DONE;
             timer = 30;
         } else {
+            counts[SLOT_CRYSTAL] += saveCarried;
             savePrompt = SAVE_RETRY;
             optionIndex = 0;
         }
@@ -1268,6 +1292,11 @@ struct Inventory
             return FRAME_COMPASS;
         }
 
+        if (type == ITEM_CRYSTAL)
+        {
+            return 0;   // its animation is the level's, turning on the floor
+        }
+
         const Anim &anim = level.anims[level.models[type].animIndex];
 
         return anim.frameEnd - anim.frameBegin;
@@ -1425,7 +1454,7 @@ struct Inventory
     // Exit to Title (not at the title). There is no saving here: that's the
     // crystals' and the levels' ends'. A opens Load Game's list of levels,
     // whose rows up and down choose from, and B shuts it.
-    void onPassport()
+    INVENTORY_LOW void onPassport()
     {
         int32 first = hasSave ? PASSPORT_PAGE_LOAD_GAME : PASSPORT_PAGE_RESTART;
 #ifdef NO_LEVEL_STARTS
@@ -1562,6 +1591,7 @@ struct Inventory
         StartInfo &s = gProgress.starts[id];
         memset(&s, 0, sizeof(s));
         s.gun = WEAPON_NONE;
+        s.crystals = 1;
         startInfoModify(id);
         s.available = 1;
         gProgress.position = 0;
@@ -1849,6 +1879,17 @@ struct Inventory
             case SLOT_MEDIKIT_SMALL:
                 nextState = INV_STATE_CLOSE;    // its sound with the heal (Lara::useItem)
                 useSlot = slot;
+                break;
+            case SLOT_CRYSTAL:
+                if (laraSaveSpot())
+                {
+                    nextState = INV_STATE_CLOSE;    // "Save Game?" once the ring has shut (Lara::useItem)
+                    useSlot = slot;
+                }
+                else if (lara->isKeyHit(IN_ACTION))
+                {
+                    nextState = INV_STATE_READY;
+                }
                 break;
             case SLOT_COMPASS:
                 break;
@@ -2306,6 +2347,17 @@ struct Inventory
         if (type == ITEM_INV_COMPASS) {
             item.visibleMask &= ~2u;    // the needle, drawn after
         }
+        if (type == ITEM_CRYSTAL)
+        {
+            // the level's own stands on the floor, far bigger than the ring's things: about its middle, half as big
+            const AABBs &box = item.getBoundingBox(false);
+            matrixTranslateRel(0, -(box.minY + box.maxY) / 4, 0);
+            Matrix &m = matrixGet();
+            int32* rows[9] = { &m.e00, &m.e01, &m.e02, &m.e10, &m.e11, &m.e12, &m.e20, &m.e21, &m.e22 };
+            for (int32 i = 0; i < 9; i++) {
+                *rows[i] >>= 1;
+            }
+        }
         renderModelUnder(&item);
 
         // the compass's needle (its node 1) swings to north each frame drawn,
@@ -2525,6 +2577,9 @@ struct Inventory
                     drawText(getTextWidth(str) / 2 + 14, LAYOUT_HEIGHT - 8, newPlus ? "[" : "]", TEXT_ALIGN_CENTER);
                 }
 
+                if (itemsList[itemIndex] == SLOT_CRYSTAL) {
+                    str = (state == INV_STATE_SHOW && !laraSaveSpot()) ? "You can't save here!" : "Save Crystal";
+                }
                 drawText(0, LAYOUT_HEIGHT - 8, str, TEXT_ALIGN_CENTER);
             }
 
@@ -2550,6 +2605,7 @@ void startInfoModify(LevelID id)
         s.ammo[WEAPON_MAGNUMS] = s.ammo[WEAPON_UZIS] = s.ammo[WEAPON_SHOTGUN] = 0;
         s.guns = 1 << WEAPON_PISTOLS;
         s.medis = s.bigMedis = s.scions = 0;
+        s.crystals = 1;     // as the PlayStation's Tomb Raider III starts a new game
         s.ready = 0;
     }
     else if (id == LVL_TR1_10A)
@@ -2574,6 +2630,7 @@ void startInfoModify(LevelID id)
         s.guns = (1 << WEAPON_NONE) - 1;
         s.ammo[WEAPON_MAGNUMS] = s.ammo[WEAPON_UZIS] = s.ammo[WEAPON_SHOTGUN] = 1234;
         s.gun = WEAPON_UZIS;
+        s.crystals = 50;    // as Tomb Raider III's
     }
 }
 
@@ -2632,6 +2689,7 @@ void startInfoCreate(LevelID id, const ExtraInfoLara* extra)
     s.medis = uint8(inventory.counts[SLOT_MEDIKIT_SMALL]);
     s.bigMedis = uint8(inventory.counts[SLOT_MEDIKIT_BIG]);
     s.scions = uint8(inventory.counts[SLOT_SCION]);
+    s.crystals = uint8(X_MIN(inventory.counts[SLOT_CRYSTAL], 255));
     s.gun = extra->weapon;
     s.ready = (extra->weaponState == WEAPON_STATE_READY);
     s.available = 1;
