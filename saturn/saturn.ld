@@ -6,7 +6,8 @@ ENTRY(start)
 MEMORY
 {
     HWRAM (rwx) : ORIGIN = 0x06004000, LENGTH = 0x000FC000
-    LWCODE (rwx) : ORIGIN = 0x002FDD00, LENGTH = 0x2200     /* common.h LOW_CODE_BYTES, under the trace's header */
+    LWCODE (rwx) : ORIGIN = 0x002FDA00, LENGTH = 0x2500     /* common.h LOW_CODE_BYTES, under the trace's header */
+    MUSEUM (rwx) : ORIGIN = 0x002F7000, LENGTH = 0x1400     /* common.h MUSEUM_ADDR, MUSEUM_BYTES */
 }
 
 SECTIONS
@@ -125,6 +126,14 @@ SECTIONS
     __low_code_load = LOADADDR(.lowcode);
     __bss_clear = __resfix_end + SIZEOF(.lowcode) + SIZEOF(.fmvcode);   /* crt0 clears from here, past the code the BIOS loaded; its movers clear the rest */
     ASSERT(__init_array_end - __init_array_start >= 8, "lowCodeMove isn't among the constructors")
+
+    /* The creature museum (openlara/museum.h): not in 0MAIN.BIN but a file of its own, DATA/MUSEUM.BIN, which a level
+       loaded for the museum brings into low work RAM (os.cpp museumLoad) */
+    .museum : {
+        KEEP(*(.museum.head))
+        *(.museum.*)
+        . = ALIGN(4);
+    } > MUSEUM AT> MUSEUM
 
     /* what lives from boot to power-off; the renderer's buffers come last, in .levelbss */
     .bss (NOLOAD) : {

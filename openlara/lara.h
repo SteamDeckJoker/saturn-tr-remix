@@ -2827,6 +2827,11 @@ struct Lara : ItemObj
                     input |= kControlInputs[kControlMethods[gControlMethod][i]];
                 }
             }
+            if (gMuseum >= 0)
+            {
+                gMuseumKeys = input & MUSEUM_KEYS;
+                input &= ~MUSEUM_KEYS;
+            }
         }
 
         if (keys & IK_LEFT)    input |= IN_LEFT;
@@ -4071,6 +4076,8 @@ struct Lara : ItemObj
 
     virtual void hit(int32 damage, const vec3i &point, int32 soundId)
     {
+        if (gMuseum >= 0)
+            return;     // nothing hurts her there
     #ifdef FLY_TEST
         if (gFly || gInvincible)
             return;     // nothing hurts her
@@ -4291,11 +4298,11 @@ struct Lara : ItemObj
         }
 
         // a flash turns afresh each frame it's drawn (retail's DrawGunFlash,
-        // 06013d5c)
-        if (extraL->armR.flash.timer) {
+        // 06013d5c), at 60 fps each tick
+        if (extraL->armR.flash.timer && gTickNew) {
             extraL->armR.flash.angle = int16(rand_view() << 1);
         }
-        if (extraL->armL.flash.timer) {
+        if (extraL->armL.flash.timer && gTickNew) {
             extraL->armL.flash.angle = int16(rand_view() << 1);
         }
 

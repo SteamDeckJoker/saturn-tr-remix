@@ -125,6 +125,11 @@ const uint8_t* detailItemData(uint32_t &size)
     return gItemData;
 }
 
+bool detailItemsFit(uint32_t size)
+{
+    return gSet.pools[0] * DETAIL_SLOT_SIZE >= int32_t(gItemDataSize + size + DETAIL_SLOT_SIZE);
+}
+
 void detailSuspend()
 {
     if (gItemSlots)

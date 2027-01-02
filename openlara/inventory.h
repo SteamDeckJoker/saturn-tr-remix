@@ -1493,6 +1493,8 @@ struct Inventory
                 }
 #endif
                 startFresh(listOpen ? LevelID(options[optionIndex].value) : LVL_TR1_1);
+            } else if (gMuseum >= 0) {
+                museumStart(gMuseum, gLevelID);
             } else {
                 gameStartLevel(gLevelID);
             }
@@ -1504,12 +1506,15 @@ struct Inventory
                 initExtraList();
                 return;
             }
-            if (listHeading == STR_EXTRA) {     // a new extra: another value here
+            if (listHeading != STR_EXTRA) {
+                startFresh(LevelID(options[optionIndex].value));
+            } else if (options[optionIndex].value) {    // a new extra: another value here
+                museumStart(0, LVL_TR1_1);
+            } else {
                 initOptions();
                 initStartList();
                 return;
             }
-            startFresh(LevelID(options[optionIndex].value));
         }
 #endif
         else
@@ -1608,6 +1613,9 @@ struct Inventory
         listOpen = true;
         listHeading = STR_EXTRA;
         OPTION(OPT_BUTTON, STR_SELECT_LEVEL, 0);
+        if (gMuseumHere) {
+            OPTION(OPT_BUTTON, STR_MUSEUM, 1);
+        }
     }
 
     // Extra's Select Level: any play level as the playtest bot reached it in its
@@ -2181,7 +2189,7 @@ struct Inventory
             case STR_OPT_DETAIL_SHADOWS:    return opt.value ? "Original" : "Mesh";
             case STR_OPT_RESOLUTION:        return opt.value ? "240p" : "Original 224p";
             case STR_OPT_ASPECT:            return opt.value ? "16:9" : "4:3";
-            case STR_OPT_FRAME_CAP:        return opt.value ? "60 fps" : "30 fps";
+            case STR_OPT_FRAME_CAP:        return STR[opt.value ? STR_OFF : STR_ON];     // its value is gFps60
             case STR_REVERBERATION:         return STR[opt.value ? STR_ON : STR_OFF];
             case STR_OPT_DETAIL_VISUAL:     return VISUAL[opt.value];
             case STR_OPT_DETAIL_APPEARANCE: return opt.value ? "Tomb Raider II" : "Tomb Raider";

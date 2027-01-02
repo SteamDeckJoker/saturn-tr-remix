@@ -534,6 +534,7 @@ void frameNextWait()
 
 static int32_t gMeshesUsed = MAX_CMDS / 2;  // the draws' commands, the last frame's
 static int32_t gRoomsUsed = MAX_CMDS / 2;   // the rooms' commands, the last scene frame's
+uint32_t gShimmerFrame;
 static volatile int32_t gSlaveShimmers;     // the shimmers the slave made last frame: this frame's may be the master's
 
 // The list built, as frameUpload takes it: the rooms' slots, the draws'
@@ -946,7 +947,7 @@ static void slaveRooms(void*)
     // out of the cache
     stageBegin(STAGE_SLAVE_SHIMMERS);
     *uncached(&gSlaveShimmers) = facesShimmersFrame(gFrameRooms, gFrameRoomCount, roomsLevelTable(), roomsGeometryTable(),
-                                                    fades, gRoomList, gRoomRun.frame);
+                                                    fades, gRoomList, *uncached(&gShimmerFrame));
     stageEnd(STAGE_SLAVE_SHIMMERS);
 #endif
     if (!dspBusy()) {
@@ -1295,7 +1296,7 @@ static FrameTimes stagesTogether(const FrameCalls* calls, const FrameDraws* give
     {
         stageBegin(STAGE_SHIMMERS);
         facesShimmersFrame(gFrameRooms, gFrameRoomCount, roomsLevelTable(), roomsGeometryTable(),
-                           roomsFadesOf(gFrameRooms), gMeshList, gRoomTextures.frame);
+                           roomsFadesOf(gFrameRooms), gMeshList, *uncached(&gShimmerFrame));
         stageEnd(STAGE_SHIMMERS);
     }
 #endif

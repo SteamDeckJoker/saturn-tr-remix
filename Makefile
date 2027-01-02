@@ -84,8 +84,10 @@ CRUNCH_LAB ?= 0
 PS1_PALETTE ?= 1
 PS1_LIGHTING ?= 1
 CFLAGS  += -DPS1_LIGHTING=$(PS1_LIGHTING)
-ifdef PICKUP_3D
-CFLAGS  += -DPICKUP_3D       # trial: weapons, ammunition and medipacks lie there as the inventory's models (saturn/render.cpp)
+# weapons, ammunition and medipacks lie there as the inventory's models (saturn/render.cpp); 0: as sprites
+PICKUP_3D ?= 1
+ifneq ($(PICKUP_3D),0)
+CFLAGS  += -DPICKUP_3D -Wa,--defsym,PICKUP_3D=1
 endif
 ifdef START_LIGHTING
 CFLAGS  += -DSTART_LIGHTING=$(START_LIGHTING)     # testing: Visual Enhancements at the start, 0 Original, 1 Remix, 2 Remix+, 3 Remaster, 4 Remaster+
@@ -112,6 +114,9 @@ HUE_ROWS ?= 1
 ifeq ($(HUE_ROWS),1)
 CFLAGS  += -DHUE_ROWS -Wa,--defsym,HUE_ROWS=1
 endif
+ifdef START_MUSEUM
+CFLAGS  += -DSTART_MUSEUM=$(START_MUSEUM) # testing: the boot in the creature museum at this piece (with START_LEVEL: its level)
+endif
 ifdef START_WIDE
 CFLAGS  += -DSTART_WIDE=$(START_WIDE)     # testing: the Aspect Ratio choice at the start, 1 16:9
 endif
@@ -119,7 +124,7 @@ ifdef START_TALL
 CFLAGS  += -DSTART_TALL=$(START_TALL)     # testing: the Resolution choice at the start, 1 the 240 lines
 endif
 ifdef START_FPS60
-CFLAGS  += -DSTART_FPS60=$(START_FPS60)   # testing: the Frame Cap choice at the start, 0 30 fps
+CFLAGS  += -DSTART_FPS60=$(START_FPS60)   # testing: Frame Cap 30fps at the start, 0 On, 1 Off
 endif
 ifdef START_AUTO
 CFLAGS  += -DSTART_AUTO=$(START_AUTO)     # testing: Targeting at the start, 0 Manual Change
@@ -423,7 +428,11 @@ $(BUILD)/obj/saturn/main.cpp.o: $(BUILD)/gen/replay.h
 endif
 
 %/0MAIN.BIN: %/0MAIN.elf
-	$(OBJCOPY) -O binary $< $@
+	$(OBJCOPY) -O binary -R .museum $< $@
+
+# the creature museum's code, out of the same link: a disc's must be the one of its 0MAIN.BIN (openlara/museum.h)
+%/MUSEUM.BIN: %/0MAIN.elf
+	$(OBJCOPY) -O binary -j .museum $< $@
 
 ifeq ($(MEASURE),1)
 MEASURE_LEVEL ?= LVL_TR1_1
@@ -511,6 +520,7 @@ GAME_DISC += $(foreach d,$(DEMOS),DEMODATA/$(d).DEM=$(DISC)/files/DEMODATA/$(d).
 ifndef NO_LEVEL_STARTS
 GAME_DISC += DATA/STARTS.DAT=build/data/STARTS.DAT
 endif
+GAME_DISC += DATA/MUSEUM.BIN=$(BUILD)/MUSEUM.BIN
 build/data/STARTS.DAT: saturn/levelstarts.txt tools/levelstarts.py
 	@mkdir -p $(@D)
 	$(PY) tools/levelstarts.py pack $< $@

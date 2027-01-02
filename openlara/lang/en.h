@@ -116,6 +116,7 @@ const char* const STR_EN[STR_MAX] = { ""
     , "Extra"
     , "Tomb Raider"
     , "Unfinished Business"
+    , "Museum"
 // detail options
     , "Select Detail"
     , "Gamma"
@@ -134,7 +135,7 @@ const char* const STR_EN[STR_MAX] = { ""
     , "Simple Items"
     , "Resolution"
     , "Aspect Ratio"
-    , "Frame Cap"
+    , "Frame Cap 30fps"
     , STR_SCALE
 // sound options
     , "Set Volumes"

@@ -121,8 +121,9 @@ the others and saved with the game:
 - **Aspect Ratio**: *4:3* (the first choice), or *16:9* for a widescreen TV or emulator set to stretch the picture to
   its full width: as much is seen up and down as at 4:3 and a third more across, and the world keeps its proportions.
   The texts, menus, pictures and videos are stretched with it. It takes effect at once.
-- **Frame Cap** (not on a PAL Saturn): *60 fps* (the first choice) starts each frame as soon as the last is done and
-  draws frames between the game's 30 ticks a second, which stay as they are; *30 fps* is the game as before.
+- **Frame Cap 30fps** (not on a PAL Saturn): *On* (the first choice) is the game as before; *Off* starts each frame as
+  soon as the last is done, up to the TV's 60 a second, and draws frames between the game's 30 ticks a second, which
+  stay as they are.
 - **Reverberation**: *On* (the first choice): Lara's, the creatures' and the level's sounds echo by the size of the
   room the camera is in, as in OpenLara's PC version, worked out by the sound chip's own DSP (`tools/reverb.py`). The
   music doesn't. *Off*: as in the original. It takes effect at once.

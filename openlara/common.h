@@ -1787,7 +1787,7 @@ struct ExtraInfoEnemy
 };
 
 #define ENEMIES_EXTRA_BYTES (((MAX_ENEMIES * sizeof(ExtraInfoEnemy)) + 15) & ~15u)
-#define LOW_CODE_BYTES      0x2200              // saturn.ld LWCODE
+#define LOW_CODE_BYTES      0x2500              // saturn.ld LWCODE
 #ifdef FMV_PS1
 #define VIDEO_CODE_BYTES    0x2E00              // the video player's code while none plays (saturn/fmv.cpp)
 #else
@@ -1803,6 +1803,9 @@ struct ExtraInfoEnemy
 // borrowed from the renderer at each use (saturn/backup.cpp).
 #define SAVE_AREA_ADDR      (LOW_RAM_TOP - ENEMIES_EXTRA_BYTES - SAVEGAME_SIZE)
 #define LOW_LEVEL_TOP       SAVE_AREA_ADDR
+// The creature museum's code and tables (museum.h), at the end of what a level loaded for it may take; the linker's too
+#define MUSEUM_ADDR         0x002F7000
+#define MUSEUM_BYTES        0x1400
 
 struct ItemObj
 {
@@ -2539,6 +2542,7 @@ enum StringID {
     , STR_EXTRA
     , STR_CHAPTER_TR1
     , STR_CHAPTER_UNFINISHED
+    , STR_MUSEUM
 // detail options
     , STR_SELECT_DETAIL
     , STR_OPT_DETAIL_GAMMA
@@ -2906,7 +2910,7 @@ extern uint8 gWidescreen;           // its Aspect Ratio: a view for a 16:9 scree
 extern uint8 gReverb;               // its Reverberation: the sounds echo by the size of the camera's room (saturn/sound.cpp)
 // the Graphics items changed since power-on (GRAPHICS_VISUAL, ...): a load keeps the player's choice for those
 // and takes the saved game's for the rest
-extern uint8 gFps60;                // its Frame Cap: 60 a second where a frame is done in a field (saturn/main.cpp), else 30
+extern uint8 gFps60;                // its Frame Cap 30fps: 1 Off, each frame as soon as the last is done (saturn/main.cpp), 0 On
 extern uint16 gGraphicsChanged;
 enum { GRAPHICS_VISUAL = 1, GRAPHICS_SHADOWS = 2, GRAPHICS_RESOLUTION = 4, GRAPHICS_APPEARANCE = 8, GRAPHICS_TARGETING = 16, GRAPHICS_ASPECT = 32, GRAPHICS_REVERB = 64,
        GRAPHICS_FPS60 = 128 };
@@ -2976,6 +2980,7 @@ extern int16 gViewRotation[9];
 extern int32 gRandTable[MAX_RAND_TABLE];
 extern int32 gCaustics[MAX_CAUSTICS];
 extern int32 gCausticsFrame;
+extern bool gTickNew;      // the frame drawn has a tick of its own: not 60 fps' second of a tick (saturn/render.cpp clear)
 
 
 extern Room rooms[MAX_ROOMS];
@@ -3384,6 +3389,11 @@ void osGameComplete();
 void osDrawDebug(); // the platform's debug menu and lines, and the fps counter, over the game
 #endif
 void osSetGamma(int32 gamma);   // the screen's colour offsets on gGamma
+enum { MUSEUM_KEYS = IN_STEP_LEFT | IN_STEP_RIGHT | IN_WEAPON };
+extern uint32 gMuseumKeys;      // of Lara's input, those the museum takes (lara.h updateInput)
+void museumStart(int32 index, LevelID id);  // the museum at a piece of it, whose level this is, loaded
+extern bool gMuseumHere;        // the disc has the museum's file (looked up as the title loads)
+extern int8 gMuseum;            // the piece of the creature museum shown (museum.h), or -1: a game
 extern bool gExpansion;         // the disc has the levels of Unfinished Business (looked up as the title loads)
 int32 osPs1Colours();           // the most gPs1Colours can be with this disc's levels
 inline int32 visualWanted()     // gPs1ColoursWanted as this disc has it: without the remaster's levels, Remix's in the same light

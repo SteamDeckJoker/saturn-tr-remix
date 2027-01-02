@@ -188,6 +188,10 @@ FrameTimes frameRun(const FrameCalls &calls, int32_t bias);
 void frameRoomsStart(bool listFree);
 void frameListFree();
 
+// The frames the water's shimmers have lived through, uncached: on by one before a frame's rooms start, but for 60
+// fps' second frame of a tick.
+extern uint32_t gShimmerFrame;
+
 // The game's next frame begun in this one (saturn/main.cpp): work the slave
 // runs once the master's draw list is made (what the frame draws of the game
 // is recorded by then), in the middle of its rooms, at the first one the

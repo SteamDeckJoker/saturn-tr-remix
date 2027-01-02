@@ -347,7 +347,7 @@ static uint32 gNextRan;         // uncached: the slave ran it
 static uint32 gNextTick;        // the tick the updates have run to, at times one past the clock's
 
 #ifdef PAL_BLEND
-// The Graphics item's Frame Cap at 60: in play each frame starts as soon as the one before it is done, a field after it
+// The Graphics item's Frame Cap 30fps Off: in play each frame starts as soon as the one before it is done, a field after it
 // at the least, and comes on as soon as VDP1 has drawn it. The game keeps its 30 ticks a second of two fields. A frame
 // is given the field it is to show, and runs the ticks there are up to it: an odd field is drawn at its tick, with none
 // to run if the frame before ran it; an even one halfway from the tick before (tween.h). Fields and not ticks going by
