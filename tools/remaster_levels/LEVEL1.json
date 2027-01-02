@@ -2,6 +2,7 @@
  "about": "Caves. Andreas' rule: an object of several textures is all old or all new.",
  "paw_prints": [75, 76, 77, 78, 79, 85],
  "snow": 64,
+ "match": [84, 92, 94, 95, 96, 106, 107, 111, 112],
  "old_pictures": {
   "friezes and door frames of chevrons: the ornament turns to mush": [114, 115, 118, 119, 121]
  },
