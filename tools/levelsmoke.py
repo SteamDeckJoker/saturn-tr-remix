@@ -50,7 +50,7 @@ try:
     m.send(f'run_to_frame {frame}', 'done run_to_frame', 1200)
     if word(m, S['_gLevelID']) == 0:
         sys.exit('the disc is at the title: build it with START_LEVEL (see above)')
-    # PS1=1: every level in Remix, 2: in Remix+; else the Original. LARA1=1: with Tomb Raider's Lara
+    # PS1=1: every level in Remix, 2: in Remix+, 3: Remaster, 4: Remaster+; else the Original. LARA1=1: with Tomb Raider's Lara
     m.send(f"poke {S['_gPs1ColoursWanted']:x} {int(os.environ.get('PS1') or 0)}", "ok poke", 10)
     m.send(f"poke {S['_gLara2Wanted']:x} {0 if os.environ.get('LARA1') == '1' else 1}", "ok poke", 10)
     for level in range(first, last + 1):

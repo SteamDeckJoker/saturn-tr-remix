@@ -1575,7 +1575,7 @@ struct Inventory
             optionsCount--;
             optionsHeight -= 18;
         }
-        if (X_MIN(osPs1Colours(), gPs1ColoursWanted) != gPs1Colours || gLara2Wanted != gLara2)
+        if (visualWanted() != gPs1Colours || gLara2Wanted != gLara2)
         {
             OPTION_TEXT(STR_OPT_DETAIL_NEXT_LOAD);
         }
@@ -2018,7 +2018,7 @@ struct Inventory
                 OPTION(OPT_VALUE, STR_OPT_DETAIL_TARGETING, gAutoTarget);
                 if (osPs1Colours()) {
                     optionsHeight += 18;
-                    OPTION(OPT_VALUE, STR_OPT_DETAIL_VISUAL, X_MIN(osPs1Colours(), gPs1ColoursWanted));
+                    OPTION(OPT_VALUE, STR_OPT_DETAIL_VISUAL, visualWanted());
                 }
                 optionsHeight += 18;
                 OPTION(OPT_VALUE, STR_OPT_DETAIL_APPEARANCE, gLara2Wanted);
@@ -2072,7 +2072,7 @@ struct Inventory
     // A Graphics row's choice in words
     static const char* detailValue(const Option &opt)
     {
-        static const char* const VISUAL[] = { "Original", "Remix", "Remix+" };
+        static const char* const VISUAL[] = { "Original", "Remix", "Remix+", "Remaster", "Remaster+" };
         switch (opt.str)
         {
             case STR_OPT_DETAIL_SHADOWS:    return opt.value ? "Original" : "Mesh";
