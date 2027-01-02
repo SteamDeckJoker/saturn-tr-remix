@@ -302,9 +302,11 @@ void drawRooms(Camera* camera)
         renderPoll();   // the last list up as soon as VDP1 is done (render.h)
         traceDetailBegin(TR_OBJECTS, room - rooms);
         drawRoomObjects(room);
+        shaftSeen(room - rooms);
         traceDetailEnd(TR_OBJECTS, room - rooms);
         room->reset();
     }
+    shaftFlush();
 
     for (int32 i = 0; i < MAX_PLAYERS; i++)
     {

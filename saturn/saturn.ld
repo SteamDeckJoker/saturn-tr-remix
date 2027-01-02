@@ -6,8 +6,8 @@ ENTRY(start)
 MEMORY
 {
     HWRAM (rwx) : ORIGIN = 0x06004000, LENGTH = 0x000FC000
-    LWCODE (rwx) : ORIGIN = 0x002FE200, LENGTH = 0x1D00     /* common.h LOW_CODE_BYTES, under the trace's header */
-    MUSEUM (rwx) : ORIGIN = 0x002F7000, LENGTH = 0x1400     /* common.h MUSEUM_ADDR, MUSEUM_BYTES */
+    LWCODE (rwx) : ORIGIN = 0x002FB700, LENGTH = 0x4800     /* common.h LOW_CODE_BYTES, under the trace's header */
+    MUSEUM (rwx) : ORIGIN = 0x002F7800, LENGTH = 0x1400     /* common.h MUSEUM_ADDR, MUSEUM_BYTES */
 }
 
 SECTIONS
@@ -119,7 +119,9 @@ SECTIONS
        .bss starts, and it is moved before anything uses that (os.cpp lowCodeMove) */
     .lowcode : AT(__resfix_end) {
         __low_code_start = .;
-        *(.lowcode .lowcode.*)
+        *(.lowcode)
+        . = ALIGN(16);
+        *(.lowcode.*)
         . = ALIGN(4);
         __low_code_end = .;
     } > LWCODE
@@ -157,8 +159,8 @@ SECTIONS
     } > HWRAM
 
     /* The PlayStation videos' player, over the renderer's buffers too: copied there for each video (saturn/fmv.cpp
-       fmvPlay) from low work RAM, where it waits. The BIOS loads it after .lowcode, where .bss starts, and it is moved before
-       anything uses that (videoCodeStore) */
+       fmvPlay) from the disc, out of 0MAIN.BIN itself. The BIOS loads it after .lowcode too, where .bss starts, and it is cleared before
+       anything uses that (videoCodeDrop) */
     .fmvcode __levelbss_start : AT(__resfix_end + SIZEOF(.lowcode)) {
         __fmv_code_start = .;
         *fmvplay.cpp.o(.text .text.* .rodata .rodata.*)
@@ -168,9 +170,7 @@ SECTIONS
         __fmv_code_end = .;
     }
     __fmv_code_load = LOADADDR(.fmvcode);
-    PROVIDE(__fmv_store_bytes = 0);
-    ASSERT(SIZEOF(.fmvcode) <= __fmv_store_bytes, "the video player outgrew its place in low work RAM (common.h VIDEO_CODE_BYTES)")
-    ASSERT(SIZEOF(.fmvcode) == 0 || __init_array_end - __init_array_start >= 12, "videoCodeStore isn't among the constructors")
+    ASSERT(SIZEOF(.fmvcode) == 0 || __init_array_end - __init_array_start >= 12, "videoCodeDrop isn't among the constructors")
 
     /* tables a video needs while it plays (cinepak.h FMV_TABLE), filled again for each: after its code, its picture
        after them */

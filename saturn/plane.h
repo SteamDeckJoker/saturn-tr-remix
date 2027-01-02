@@ -24,6 +24,9 @@ bool planeUnionClip();
 #ifdef HUE_ROWS
 bool planeHue();            // its colours beside the hue rows' in CRAM (render.cpp hueInit)
 #endif
+// VDP2's colour calculation as the plane has it, or none
+uint16_t planeCalc();
+
 
 // The steps of 8 (of 255) colour offset A holds off the plane, its line colour screen giving them back as the fog
 // leaves them; 0, the fog by line (atLines) or no plane.

@@ -9,6 +9,7 @@
 // further line by line: there A is the plane, B the bitmap, each on the bitmap's fade.
 
 #include "screen.h"
+#include "rays.h"
 #include "cd.h"
 #include "crash.h"
 #include "faces.h"
@@ -211,10 +212,12 @@ static void fadesClear()
     fade(FADE_FRAMES, 0, 0);
 }
 
+static bool gRays;
+
 static void showLayers()
 {
     VDP2_PRINA = gPicture ? PICTURE_PRIORITY : OVERLAY_PRIORITY;
-    VDP2_BGON = ((gPicture || gOverlay) ? BGON_N0ON : 0) | (gPlaneShown ? BGON_R0ON | BGON_R0TPON : 0);
+    VDP2_BGON = ((gPicture || gOverlay || gRays) ? BGON_N0ON : 0) | (gPlaneShown ? BGON_R0ON | BGON_R0TPON : 0);
 
     // the offsets the layers take: A the bitmap, B the frames; on a plane
     // level A the plane, B the bitmap and, while no picture shows, the frames
@@ -361,6 +364,7 @@ int32_t screenFramesFade()
 // The bitmap is about to take a picture: the layers at full, or as they are with keepFades.
 static void takeBitmap(bool keepFades = false)
 {
+    raysHide();
     gShownName = nullptr;
     gBarUp = false;
     gPicture = gOverlay = gCaptured = false;
@@ -824,6 +828,12 @@ void screenOverlay(bool show)
     if (gPicture || gOverlay == show)
         return;
     gOverlay = show;
+    showLayers();
+}
+
+void screenRays(bool show)
+{
+    gRays = show;
     showLayers();
 }
 

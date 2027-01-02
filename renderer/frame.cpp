@@ -2,6 +2,8 @@
 #include "frame.h"
 #include "draws.h"
 #include "platform.h"
+#include "rays.h"
+#include "shadows.h"
 #include "bodies.h"
 #include "pose.h"
 #include "rooms.h"
@@ -131,7 +133,8 @@ void frameSplit(const DrawScene* draws, uint32_t count, int32_t fills)
     for (uint32_t i = 0; i < count; i++) {
         meshes += draws[i].type == DRAW_COPY ? draws[i].count : 0;
     }
-    gMeshFirst = rooms + meshes <= slots ? MAX_CMDS - 1 - meshes : 1 + int32_t(int64_t(slots) * rooms / (rooms + meshes));
+    const int32_t shadows = rooms + meshes <= slots - SHADOW_SLOTS ? SHADOW_SLOTS : 0;      // theirs after the list, if that fits
+    gMeshFirst = rooms + meshes <= slots ? MAX_CMDS - 1 - meshes - shadows : 1 + int32_t(int64_t(slots) * rooms / (rooms + meshes));
 }
 
 static uint16_t gFillColour;
@@ -609,7 +612,7 @@ static void listShare()
     const int32_t guess = usedRooms + usedRooms / 4 + 32 + shimmers;
     int32_t rooms = guess < faces ? guess : faces;
     const int32_t spare = slots - rooms - meshes;
-    rooms = spare >= 0 ? rooms + spare / 2 : int32_t(int64_t(slots) * rooms / (rooms + meshes));
+    rooms = spare >= 0 ? rooms + (spare > SHADOW_SLOTS ? (spare - SHADOW_SLOTS) / 2 : 0) : int32_t(int64_t(slots) * rooms / (rooms + meshes));
     if (rooms < faces && faces + meshes <= slots) {
         rooms = faces;
     }
@@ -633,7 +636,7 @@ static __attribute__((section(".slavefaces"), noinline, optimize("Os"))) bool sl
     const DrawScene &d = drawsList().draws[i];
     if (!SLAVE_FACES || gJoin != facesJoinPairs)
         return false;
-    if (d.flags & FACE_ON_TOP || (d.flags & FACE_GRID && (d.flags & LEAD_FLAGS) != LEAD_ASKED))
+    if (d.type == DRAW_SHADOW || d.flags & FACE_ON_TOP || (d.flags & FACE_GRID && (d.flags & LEAD_FLAGS) != LEAD_ASKED))
         return false;
     for (int32_t k = 0; k < gHintedCount; k++)
     {
@@ -1285,6 +1288,9 @@ static FrameTimes stagesTogether(const FrameCalls* calls, const FrameDraws* give
         if (windowed && gUnionClip) {
             frameUnionMark(first, (Command*)gMeshList.cmd);
         }
+        if (d.type == DRAW_SHADOW) {
+            shadowsNote(i, first, (Command*)gMeshList.cmd);
+        }
     }
     if (lead) {
         frameLeadBack(lead);
@@ -1551,8 +1557,15 @@ void framePlan(int32_t bias, bool posed, bool started)
     verticesPlan(bias + masterPose - X_MAX(slavePose - idle, 0), masterPose, started);
 }
 
+__attribute__((noinline, section(".lowcode.data.code"))) uint32_t frameBucket(int32_t bucket)
+{
+    bucket += OT_LEAD;
+    return gHeads[0][bucket] ? gHeads[0][bucket] : gHeads[1][bucket];
+}
+
 uint32_t frameUpload()
 {
+    raysUpload(gListRooms, gListMeshFirst, gListEnd + 1);
 #ifdef STEPWISE
     gStepUploaded[0] = gStepHead[0];
     gStepUploaded[1] = gStepHead[1];
