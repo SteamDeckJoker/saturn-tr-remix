@@ -4,11 +4,11 @@
 # so the rooms behind it cost nothing. Each way through a door is a line of its own.
 #
 # level, the door's item, the room the portal is in (as the level's file counts them, alternates too), the portal's
-# place in that room; then what it leads to, for reading only. "slits": its picture has small holes, which show black.
+# place in that room; then what it leads to, for reading only.
 #
 # A door of two leaves names both items (35+36): both have to be shut.
 #
-# Left out: gates and grates one can see through, doors lower than their opening where that shows, and doors that would
+# Left out: gates, grates and doors with slits or holes one can see through, doors lower than their opening where that shows, and doors that would
 # go from the picture with their own room (tools/pack_level.py doors_reach_out).
 #
 # level      item room portal
@@ -86,15 +86,6 @@ LVL_TR1_7A        70   14    2    # to room 61, DOOR_2
 LVL_TR1_7A        70   61    0    # to room 14, DOOR_2
 LVL_TR1_7A        83   60    2    # to room 66, DOOR_1
 LVL_TR1_7A        83   66    1    # to room 60, DOOR_1
-LVL_TR1_7A       101   57    1    # to room 103, DOOR_3, slits
-LVL_TR1_7A       101  103    3    # to room 57, DOOR_3, slits
-LVL_TR1_7A       101  107    1    # to room 103, DOOR_3, slits
-LVL_TR1_7A       103   49    1    # to room 104, DOOR_3, slits
-LVL_TR1_7A       103  104    4    # to room 49, DOOR_3, slits
-LVL_TR1_7A       103  136    1    # to room 104, DOOR_3, slits
-LVL_TR1_7B        19   25    0    # to room 27, DOOR_3, slits
-LVL_TR1_7B        19   27    1    # to room 25, DOOR_3, slits
-LVL_TR1_7B        19   55    0    # to room 27, DOOR_3, slits
 LVL_TR1_7B        25    6    0    # to room 35, DOOR_5
 LVL_TR1_7B        25   35    2    # to room 6, DOOR_5
 LVL_TR1_7B        51   77    5    # to room 89, DOOR_1
@@ -148,15 +139,11 @@ LVL_TR1_8C        48   39    2    # to room 40, DOOR_1
 LVL_TR1_8C        48   40    0    # to room 39, DOOR_1
 LVL_TR1_8C     56+57   56    3    # to room 60, DOOR_5
 LVL_TR1_8C     56+57   60    0    # to room 56, DOOR_5
-LVL_TR1_10A       15   15    0    # to room 40, DOOR_1, slits
-LVL_TR1_10A       15   40    0    # to room 15, DOOR_1, slits
 LVL_TR1_10A       62   65    0    # to room 81, DOOR_2
 LVL_TR1_10A       64   66    1    # to room 68, DOOR_2
 LVL_TR1_10A       64   68    0    # to room 66, DOOR_2
 LVL_TR1_10A    73+74   72    4    # to room 82, DOOR_3
 LVL_TR1_10A    73+74   82    0    # to room 72, DOOR_3
-LVL_TR1_10A       92  101    1    # to room 103, DOOR_1, slits
-LVL_TR1_10A       92  103    0    # to room 101, DOOR_1, slits
 LVL_TR1_10B       18    7    0    # to room 11, DOOR_7
 LVL_TR1_10B       18   11    1    # to room 7, DOOR_7
 LVL_TR1_10B       21    6    1    # to room 9, DOOR_7
@@ -166,15 +153,6 @@ LVL_TR1_10B       28   22    0    # to room 9, DOOR_7
 LVL_TR1_10B       36    9    1    # to room 11, DOOR_7
 LVL_TR1_10B       36   11    0    # to room 9, DOOR_7
 LVL_TR1_10B       36   95    1    # to room 11, DOOR_7
-LVL_TR1_10B       39   13    3    # to room 17, DOOR_6, slits
-LVL_TR1_10B       39   17    1    # to room 13, DOOR_6, slits
-LVL_TR1_10B       53   18    4    # to room 20, DOOR_6, slits
-LVL_TR1_10B       53   20    3    # to room 18, DOOR_6, slits
-LVL_TR1_10B       53   43    4    # to room 20, DOOR_6, slits
-LVL_TR1_10B       64   33    1    # to room 34, DOOR_6, slits
-LVL_TR1_10B       64   34    3    # to room 33, DOOR_6, slits
-LVL_TR1_10B       69   36    1    # to room 48, DOOR_6, slits
-LVL_TR1_10B       69   48    0    # to room 36, DOOR_6, slits
 LVL_TR1_10B       85   40    2    # to room 69, DOOR_7
 LVL_TR1_10B       85   69    0    # to room 40, DOOR_7
 LVL_TR1_10B      100   47    1    # to room 62, DOOR_7
@@ -188,14 +166,6 @@ LVL_TR1_10B      125   56    1    # to room 51, DOOR_8
 LVL_TR1_10B  128+129   12    1    # to room 63, DOOR_3
 LVL_TR1_10B  128+129   63    0    # to room 12, DOOR_3
 LVL_TR1_10B  128+129   85    1    # to room 63, DOOR_3
-LVL_TR1_10B      130   70    0    # to room 71, DOOR_6, slits
-LVL_TR1_10B      130   71    0    # to room 70, DOOR_6, slits
-LVL_TR1_10B      132   71    2    # to room 94, DOOR_6, slits
-LVL_TR1_10B      132   94    0    # to room 71, DOOR_6, slits
-LVL_TR1_10B      134   39    0    # to room 72, DOOR_6, slits
-LVL_TR1_10B      134   72    0    # to room 39, DOOR_6, slits
-LVL_TR1_10B      143   73    0    # to room 74, DOOR_6, slits
-LVL_TR1_10B      143   74    1    # to room 73, DOOR_6, slits
 LVL_TR1_10B      175   91    2    # to room 100, DOOR_8
 LVL_TR1_10B      175  100    0    # to room 91, DOOR_8
 LVL_TR1_10C       86   36    1    # to room 48, DOOR_2
