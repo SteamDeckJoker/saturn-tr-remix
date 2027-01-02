@@ -1484,7 +1484,7 @@ struct Lara : ItemObj
 
     bool c_checkSlide()
     {
-        if (cinfo.m.slantType != SLANT_HIGH)
+        if (!cinfo.isSteep())
             return false;
 
         c_applyOffset();
@@ -1934,7 +1934,7 @@ struct Lara : ItemObj
 
         pos.y += cinfo.m.floor;
 
-        if (cinfo.m.slantType != SLANT_HIGH) {
+        if (!cinfo.isSteep()) {
             goalState = STATE_STOP;
         }
     }

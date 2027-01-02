@@ -20,6 +20,9 @@
 // The game's divide table (common.cpp): the projection's and the pose's.
 extern uint16_t divTable[];
 
+// What runs once as a level starts, for size: high work RAM it leaves is the level's
+#define LEVEL_START __attribute__((optimize("Os")))
+
 namespace render {
 
 struct Vertex
@@ -416,6 +419,9 @@ struct ViewFaces
     uint16_t roomsAt, sectorsAt, facesAt;   // bytes from here
     uint8_t x0, z0, nx, nz; // the sectors' bounds, at most 15 by 16
     int8_t y0, y1;          // the camera's heights, in 256 world units
+    uint16_t eggsAt;        // 0: none; else an egg after another, 0xFFFF the last's: its item, then for each x of the
+                            // bounds and each z, 16 of them, 4 bits: which of its models shows what can be seen of it
+                            // from there (openlara/common.h MUTANT_EGG_STILL on)
                             // sectors: a uint16 for each x, bit z set if the camera's sector there is one of them
                             // faces: VIEW_TRIANGLE | rectangles << VIEW_RECTS | its place in its room's quads or
                             // triangles, then as many rectangles, x0 << 12 | 15 - x1 << 8 | z0 << 4 | 15 - z1 from the
@@ -611,7 +617,8 @@ struct MeshStore
                                 // uint16 pairs in order; then each door's item and the room it swings into
                                 // (doors_reach_out; saturn/render.cpp renderWalkDoors), in order; 0: none
     uint32_t view;              // the ViewFaces' offset; 0: none
-    uint32_t ring;              // the records and faces only the inventory's ring draws, to the store's end
+    uint32_t ring;              // the orders of the ring's items' faces (tools/ringorder.py section), then the records and
+                                // faces only the ring draws, to the store's end
                                 // (saturn/render.cpp ringLevel); 0: none
 };
 

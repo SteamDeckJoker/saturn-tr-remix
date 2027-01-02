@@ -10,6 +10,7 @@
 #include "platform.h"
 #include "pose.h"
 #include "rooms.h"
+#include "ring.h"
 #include "roomstream.h"
 #include "textures.h"
 #include "vertices.h"
@@ -339,7 +340,31 @@ static __attribute__((section(".blockdraw"), noinline)) uint32 itemFlags(const I
             return 0;
     }
     extern bool isCutsceneLevel();      // level.h
-    return isCutsceneLevel() ? FACE_GRID | MESH_SORTED_NEAR : 0;     // the actors, as Lara: or the floor cuts off their boots
+    if (!isCutsceneLevel())
+        return 0;
+    // the actors, as near as Lara or the floor cuts off their boots; those with a body, exactly among their own faces
+    enum { BODY_MESHES = 15 };
+    return FACE_GRID | MESH_SORTED_NEAR |
+           (item->type != ITEM_MUTANT_EGG_SMALL && level.models[item->type].count >= BODY_MESHES ? MESH_EXACT | uint32((item - items) & 0xFF) << MESH_ON_FLOOR_SHIFT : 0);
+}
+
+// The item as the renderer draws it. A mutant egg that waits holds its first frame: it is drawn whole in one mesh
+// (tools/diet.py egg_still), where its own model takes ten, or in one of what can show from the camera's sector.
+static __attribute__((noinline, section(".eggstill"))) void itemDrawn(render::GameItem* to, const ItemObj* item)
+{
+    memcpy(to, item, sizeof(*to));
+    if (item->type != ITEM_MUTANT_EGG_SMALL || item->visibleMask != MUTANT_EGG_WHOLE)
+        return;
+    const int32_t camera[3] = { gCameraViewPos.x, gCameraViewPos.y, gCameraViewPos.z };
+    const uint32 type = ITEM_MUTANT_EGG_STILL + render::viewEgg(uint32(item - items), camera);
+    const Model &still = level.models[type];
+    if (still.count > 0 && item->animIndex == level.models[ITEM_MUTANT_EGG_SMALL].animIndex &&
+        item->frameIndex == level.anims[item->animIndex].frameBegin)
+    {
+        to->type = type;
+        to->animIndex = still.animIndex;
+        to->visibleMask = 1;
+    }
 }
 
 void renderModel(const ItemObj* item)
@@ -356,7 +381,7 @@ void renderModel(const ItemObj* item)
     if (!c)
         return;
     render::ItemRecord &r = gItems[gItemCount++];
-    memcpy(&r.item, item, sizeof(r.item));
+    itemDrawn(&r.item, item);
     r.room = uint16(item->room - rooms);
     r.index = uint16(item - items);
     c->args[0] = item - items;
@@ -381,6 +406,37 @@ __attribute__((noinline, section(".itemsight"))) void renderModelTween(const Ite
 }
 #endif
 
+// The place in the level's orders (tools/ringorder.py section) of the one for the item under the matrix on top, or 0:
+// by its frame once it opens, else by which eighth of a turn round it the camera is in.
+static const uint16* gRingTable;    // with the ring's meshes: read here before they're copied (ringCopy)
+
+static __attribute__((section(".lowcode"), noinline, optimize("Os"))) int32 ringOrder(const ItemObj* item)
+{
+    const uint16* at = gRingTable;
+    for (int32 left = at ? *at++ : 0; left; left--)
+    {
+        const int32 opens = at[0] & 0xFF;
+        const uint16* const open = at + 9;
+        if (at[0] >> 8 != item->type)
+        {
+            at = open + 2 * opens;
+            continue;
+        }
+        const int32 frame = item->frameIndex - level.anims[item->animIndex].frameBegin;
+        for (int32 i = 0; frame && i < opens; i++)
+        {
+            if (frame <= open[2 * i])
+                return open[2 * i + 1];
+        }
+        const Matrix &m = matrixGet();
+        // its first two rows 0.82 long (the focal length's), so half as much again
+        const int32 tx = (m.e03 + (m.e03 >> 1)) >> FIXED_SHIFT, ty = (m.e13 + (m.e13 >> 1)) >> FIXED_SHIFT, tz = m.e23 >> FIXED_SHIFT;
+        const int32 x = -(m.e00 * tx + m.e10 * ty + m.e20 * tz), z = -(m.e02 * tx + m.e12 * ty + m.e22 * tz);
+        return at[1 + ((x < 0) | (z < 0) << 1 | ((x < 0 ? -x : x) < (z < 0 ? -z : z)) << 2)];
+    }
+    return 0;
+}
+
 void renderModelUnder(const ItemObj* item)
 {
     if (gItemCount == MAX_DRAW_ITEMS || gGivenCount == MAX_GIVEN)
@@ -399,7 +455,7 @@ void renderModelUnder(const ItemObj* item)
     l.view[0] = int16(gLightView.x);
     l.view[1] = int16(gLightView.y);
     l.view[2] = int16(gLightView.z);
-    l.pad = 0;
+    l.pad = ringOrder(item);
     c->args[0] = -1;
     c->args[1] = ++gGivenCount;
 }
@@ -433,7 +489,10 @@ void renderMesh(int32 mesh, int32 ambient, int32 range, bool onTop)
 // as the camera sees it. Two buckets nearer than Lara, whose hips have a face one nearer (tools/faceorder.txt).
 __attribute__((section(".blockdraw"), noinline)) uint32 renderFlagsWith(const ItemObj* item, bool front)
 {
-    const uint32 flags = itemFlags(item);
+    uint32 flags = itemFlags(item);
+    if (flags & MESH_EXACT) {   // a cutscene's actor: the faces of her own meshes alone are sorted so
+        flags &= ~(MESH_EXACT | 0xFF << MESH_ON_FLOOR_SHIFT);
+    }
     return front && (flags & MESH_SORTED_NEAR) ? (flags & ~MESH_AS_ONE) | (MESH_SORTED_BUCKETS + 2) << MESH_ON_FLOOR_SHIFT : flags;
 }
 
@@ -1457,7 +1516,7 @@ static bool seenAtFloor(uint32 t)
 // Where a room's brightest vertex has reached the fog's floor (shade 31, one
 // step a 256 units from FOG_MIN), water's caustics lifting it up to 3 steps;
 // no such place for a room with a face that shows there.
-static uint16 roomBlack(const Room &room)
+LEVEL_START static uint16 roomBlack(const Room &room)
 {
     for (int32 k = 0; k < room.info->quadsCount; k++)
     {
@@ -1518,7 +1577,7 @@ static bool roomsSwapped()
 static bool gTablesSwapped;     // as the rooms stood when the tables were made
 
 // The rooms' tables from rooms[] as they stand.
-static void roomTables()
+LEVEL_START static void roomTables()
 {
     gTablesSwapped = roomsSwapped();
     uint32 portals = 0, lights = 0;
@@ -1675,178 +1734,17 @@ void renderHolesShown(bool shown)
 // Each room texture's shades with the PlayStation's light (faces.h ShadeRebase, OPEN_ISSUES 398). Light
 // PS1_BASE leaves a colour table as it is, each light above it is a level brighter; below it, the steps
 // to take off every channel that put the texels nearest what the PlayStation's multiply and dither
-// draw (rebaseCurve). Textures with the same shades share a table.
+// draw. The packer works them out (tools/planepack.py shade_tables), the pictures with the same steps
+// sharing a table, and lays them after the level's .SUB, and they last until the rooms' stream is claimed (os.cpp osShadeTables).
 static int32 rebaseClasses;
 
-// Levels whose room textures all fade by one curve, so a colour two of them share is drawn alike on
-// both sides of a joint: the steps off at light 0 .. PS1_BASE (tools/planepack.py LEVEL_CURVES, the same).
-static const struct { LevelID level; uint8 curve[PS1_BASE + 1]; } gLevelCurves[] = {
-    { LVL_TR1_1, { 27, 22, 17, 13, 9, 6, 5, 4, 4, 3, 2, 1, 1, 0 } },
+struct ShadeTable
+{
+    uint8 rock;                 // a dark rock's: steps at every light, below 0 a level brighter each
+    int8 steps[33];             // the steps off at light 0 .. 31 (and 31 again); a rock's all, else to PS1_BASE
+    uint8 picks[REBASE_PICKS];
 };
-
-static const uint8* levelCurve()
-{
-#ifndef NO_HAND_CURVES
-    for (uint32 i = 0; i < sizeof(gLevelCurves) / sizeof(gLevelCurves[0]); i++) {
-        if (gLevelCurves[i].level == gLevelID)
-            return gLevelCurves[i].curve;
-    }
-#endif
-    return NULL;
-}
-
-// What the PlayStation draws a channel of v (of 31) as under light l of PS1_BASE, in 1/16 steps: the
-// mean over its dither's 16 pixels.
-static int32 ps1Channel(int32 v, int32 l)
-{
-    static const int8 dither[16] = { -4, 0, -3, 1, 2, -2, 3, -1, -3, 1, -4, 0, 3, -1, 2, -2 };
-    const int32 lit = v * 8 * l / PS1_BASE;
-    int32 sum = 0;
-    for (int32 i = 0; i < 16; i++) {
-        sum += X_MAX(lit + dither[i], 0) >> 3;
-    }
-    return sum;
-}
-
-// The steps off at light 0 .. PS1_BASE for a texture of these colours used counts[c] times: the least
-// squared difference from the PlayStation's brightness as the eye sees it (luma, 77 150 29 of 256), texel
-// by texel with its dither, never lighter as the light falls (tools/planepack.py rebase_curve, the same).
-static void rebaseCurve(const uint16 (*ps1)[32], const uint16* colours, const uint32* counts, uint8* curve)
-{
-    static const int32 luma[3] = { 77, 150, 29 };
-    uint32 total = 0;
-    for (int32 c = 0; c < 16; c++) {
-        total += counts[c];
-    }
-    int32 rgb[16][3], weight[16], n = 0, top = 0;
-    for (int32 c = 0; c < 16; c++)
-    {
-        if (!counts[c])
-            continue;
-        for (int32 k = 0; k < 3; k++)
-        {
-            rgb[n][k] = (colours[c] >> (5 * k)) & 31;
-            top = X_MAX(top, rgb[n][k]);
-        }
-        weight[n++] = int32(counts[c] * 256 / total);
-    }
-    int32 last = 0;
-    curve[PS1_BASE] = 0;
-    for (int32 l = PS1_BASE - 1; l >= 0; l--)
-    {
-        int32 want[16];
-        for (int32 i = 0; i < n; i++) {
-            want[i] = luma[0] * ps1[l][rgb[i][0]] + luma[1] * ps1[l][rgb[i][1]] + luma[2] * ps1[l][rgb[i][2]];
-        }
-        uint32 least = 0xFFFFFFFF;
-        for (int32 d = last, first = last; d <= X_MAX(top, first); d++)
-        {
-            uint32 err = 0;
-            for (int32 i = 0; i < n; i++)
-            {
-                const int32 sat = (luma[0] * X_MAX(rgb[i][0] - d, 0) + luma[1] * X_MAX(rgb[i][1] - d, 0) +
-                                   luma[2] * X_MAX(rgb[i][2] - d, 0)) * 16;
-                const int32 diff = (sat - want[i]) >> 8;
-                err += uint32(weight[i]) * uint32(diff * diff);
-            }
-            if (err < least)
-            {
-                least = err;
-                last = d;
-            }
-        }
-        curve[l] = uint8(last);
-    }
-}
-
-// A dark rock's (tools/pack_level.py DARK_ROCK): its table holds its colours at light ROCK_BASE, and its steps
-// off, below 0 a level brighter each, are fitted so at every light, as a level added to all of them past the
-// base would turn its black grey (tools/planepack.py rock_adds, the same).
-#define TEX_ATTR_DARK_ROCK  0x0800
-#define ROCK_BASE           16
-
-static void rockCurve(const uint16* colours, const uint32* counts, int8* curve)
-{
-    static const int32 luma[3] = { 77, 150, 29 };
-    static const int8 dither[16] = { -4, 0, -3, 1, 2, -2, 3, -1, -3, 1, -4, 0, 3, -1, 2, -2 };
-    uint32 total = 0;
-    for (int32 c = 0; c < 16; c++) {
-        total += counts[c];
-    }
-    int32 last = -15;
-    for (int32 l = 31; l >= 0; l--)
-    {
-        int32 want[16];
-        for (int32 c = 0; c < 16; c++)
-        {
-            want[c] = 0;
-            for (int32 k = 0; k < 3; k++)
-            {
-                const int32 lit = ((colours[c] >> (5 * k)) & 31) * 8 * l / ROCK_BASE;
-                int32 sum = 0;
-                for (int32 i = 0; i < 16; i++) {
-                    sum += X_CLAMP(lit + dither[i], 0, 255) >> 3;
-                }
-                want[c] += luma[k] * sum;
-            }
-        }
-        uint32 least = 0xFFFFFFFF;
-        for (int32 d = last; d < 32; d++)
-        {
-            uint32 err = 0;
-            for (int32 c = 0; c < 16; c++)
-            {
-                int32 seen = 0;
-                for (int32 k = 0; k < 3; k++) {
-                    seen += luma[k] * X_CLAMP(((colours[c] >> (5 * k)) & 31) - d, 0, 31);
-                }
-                const int32 diff = (seen * 16 - want[c]) >> 8;
-                err += (counts[c] * 256 / total) * uint32(diff * diff);
-            }
-            if (err < least)
-            {
-                least = err;
-                last = d;
-            }
-        }
-        curve[l] = int8(last);
-    }
-    curve[32] = curve[31];
-}
-
-// What a table k steps down is off by over the texels: at a corner as lit as the texture, where the
-// gouraud lifts the channels the table took to 0, and at one hi steps down, past what it can darken.
-static uint32 pickLight(const uint32* counts, int32 k)
-{
-    uint32 err = 0;
-    for (int32 v = 0; v < k; v++) {
-        err += counts[v] * uint32(k - v);
-    }
-    return err;
-}
-
-static uint32 pickDark(const uint32* counts, int32 k, int32 hi)
-{
-    uint32 err = 0;
-    for (int32 v = k + 17; v < 32; v++) {
-        err += counts[v] * uint32(v - k - 16 - X_MAX(v - hi, 0));
-    }
-    return err;
-}
-
-// The table for each darkest corner: the larger of the two errors the least.
-static void rebasePicks(const uint32* counts, uint8* picks)
-{
-    int32 k = 0;
-    for (int32 i = 0; i < REBASE_PICKS; i++)
-    {
-        const int32 hi = i + 17;
-        while (k < hi - 16 && k < 15 && pickDark(counts, k, hi) > pickLight(counts, k + 1)) {
-            k++;
-        }
-        picks[i] = uint8(k);
-    }
-}
+static_assert(256 * sizeof(ShadeTable) + 1024 <= ROOM_STREAM_BYTES, "the packed shade tables run below the rooms' stream");
 
 #ifdef FINE_LIGHT
 namespace render { void facesStepShades(); }
@@ -1864,7 +1762,7 @@ RebaseReport gRebaseReport;
 #else
 #define REBASE_REPORT(field) ((void)0)
 #endif
-static void rebaseInit(uint32 count)
+LEVEL_START static void rebaseInit(uint32 count)
 {
 #ifdef VRAM_STUDY
     memset(&gRebaseReport, 0, sizeof(gRebaseReport));
@@ -1911,13 +1809,14 @@ static void rebaseInit(uint32 count)
         REBASE_REPORT(off);
         return;
     }
-    static uint16 ps1[PS1_BASE][32];
-    for (int32 l = 0; l < PS1_BASE; l++)
+    const uint8* tableOf;       // each texture's
+    const ShadeTable* packed = (const ShadeTable*)osShadeTables(tableOf);
+    if (!packed)
     {
-        for (int32 v = 0; v < 32; v++) {
-            ps1[l][v] = uint16(ps1Channel(v, l));
-        }
+        REBASE_REPORT(off);
+        return;
     }
+    uint8 made[256] = {};       // each packed table's class, once a texture has it
     r.base8 = lo;
     const uint32 slots = X_MIN((hi - lo) / 4 + 3, uint32(REBASE_SLOTS));
     memset(render::gRebaseClassOf, 0, sizeof(render::gRebaseClassOf));
@@ -1936,61 +1835,9 @@ static void rebaseInit(uint32 count)
             REBASE_REPORT(noTexels);
             continue;
         }
-        uint16 colours[16];
-        const volatile uint16* table = (const volatile uint16*)(VDP1_VRAM + (m.w1 & 0xFFFF) * 8);
-        for (int32 c = 0; c < 16; c++) {
-            colours[c] = table[c];
-        }
-        // the full-res texture's 4-bit texels: four quadrants of w x h
-        const uint32 w = (textures[i].size >> 8) * 8, h = textures[i].size & 0xFF;
-        const uint8* texels = detailTexels(textures[i].reserved - 1);
-        uint32 counts[16] = {};
-        for (uint32 b = 0; b < 2 * w * h; b++)
-        {
-            counts[texels[b] >> 4]++;
-            counts[texels[b] & 15]++;
-        }
-        const uint8* curve = levelCurve();
-        uint8 own[PS1_BASE + 1];
-        uint32 channels[32] = {};
-        for (int32 c = 0; c < 16; c++)
-        {
-            for (int32 k = 0; k < 15; k += 5) {
-                channels[(colours[c] >> k) & 31] += counts[c];
-            }
-        }
-        if (!curve)
-        {
-            rebaseCurve(ps1, colours, counts, own);
-            curve = own;
-        }
-        const bool rock = textures[i].attr & TEX_ATTR_DARK_ROCK;
-        int8 rocks[33];
-        if (rock) {
-            rockCurve(colours, counts, rocks);
-        }
-        uint16 shades[ROOM_SHADES];
-        for (int32 s = 0; s < ROOM_SHADES; s++)
-        {
-#ifdef FINE_LIGHT
-            const int32 q = 1 << SHADE_FINE, fine = X_MAX(31 * q - s, 0), light = fine >> SHADE_FINE, part = fine & (q - 1);
-            const int32 d = rock ? (rocks[light] * (q - part) + rocks[light + 1] * part + q / 2) >> SHADE_FINE
-                          : light >= PS1_BASE ? -X_MIN((fine - PS1_BASE * q + q / 2) >> SHADE_FINE, 15)
-                                              : (curve[light] * (q - part) + curve[light + 1] * part + q / 2) >> SHADE_FINE;
-#else
-            const int32 light = 31 - s;
-            const int32 d = rock ? rocks[light] : light >= PS1_BASE ? -X_MIN(light - PS1_BASE, 15) : int32(curve[light]);
-#endif
-            shades[s] = d > 16 ? uint16(SHADE_DEEP | d) : uint16((16 - d) * 1057);
-        }
-        int32 cls = 0;
-        uint8 picks[REBASE_PICKS];
-        rebasePicks(channels, picks);
-        while (cls < rebaseClasses && (memcmp(CLASS(cls), shades, sizeof(shades)) ||
-                                       memcmp(render::gRebasePicks[cls], picks, sizeof(picks)))) {
-            cls++;
-        }
-        if (cls == rebaseClasses)
+        const ShadeTable &from = packed[tableOf[i]];
+        int32 cls = made[tableOf[i]];
+        if (!cls)
         {
             if (rebaseClasses == REBASE_CLASSES)
             {
@@ -1998,15 +1845,21 @@ static void rebaseInit(uint32 count)
                 continue;       // out of tables: the level's shades
             }
 #ifdef FINE_LIGHT
-            if (!osHighAlloc(sizeof(shades)))
+            if (!osHighAlloc(ROOM_SHADES * 2))
             {
                 REBASE_REPORT(outOfRam);
                 continue;       // out of high work RAM: the level's shades
             }
 #endif
-            memcpy(CLASS(cls), shades, sizeof(shades));
-            memcpy(render::gRebasePicks[cls], picks, sizeof(picks));
-            rebaseClasses++;
+            cls = made[tableOf[i]] = uint8(rebaseClasses++);
+            for (int32 s = 0; s < ROOM_SHADES; s++)
+            {
+                const int32 q = 1 << SHADE_FINE, fine = X_MAX(31 * q - s, 0), light = fine >> SHADE_FINE, part = fine & (q - 1);
+                const int32 d = !from.rock && light >= PS1_BASE ? -X_MIN((fine - PS1_BASE * q + q / 2) >> SHADE_FINE, 15)
+                              : (from.steps[light] * (q - part) + from.steps[light + 1] * part + q / 2) >> SHADE_FINE;
+                CLASS(cls)[s] = d > 16 ? uint16(SHADE_DEEP | d) : uint16((16 - d) * 1057);
+            }
+            memcpy(render::gRebasePicks[cls], from.picks, sizeof(from.picks));
         }
         const uint32 slot = ((m.w1 & 0xFFFF) - lo) / 4;
         if (slot < slots) {
@@ -2105,7 +1958,7 @@ static void hueCapture(uint16_t* pixels, uint32_t count)
     asm volatile("bra 1f\n\tnop\n\t.space %O0\n1:" : : "n"(HUE_CAPTURE_PAD));
 }
 
-static void hueInit()
+LEVEL_START static void hueInit()
 {
     const bool on = gHueLoaded.on && (!planeLevel() || planeHue());
     uint8* const memory = on ? (uint8*)highAlloc(((HUE_BYTES + 3) & ~3) + sizeof(gShadeGouraud)) : nullptr;
@@ -2161,7 +2014,7 @@ static int32 hueShaded(int32 level, int32 shade)
 }
 
 #endif
-static void roomsDarkInit(uint32 count)
+LEVEL_START static void roomsDarkInit(uint32 count)
 {
     for (uint32 i = 0; i < count; i++)
     {
@@ -2290,7 +2143,7 @@ void renderFogLineSet(bool on)
 }
 #endif
 
-void renderLevelInit()
+LEVEL_START void renderLevelInit()
 {
     // Lost Valley stands open to the sky, where no face covers the frame and the
     // buffer has to be clear, and a floor on VDP2 shows only where it's clear. So
@@ -2493,10 +2346,11 @@ void renderLevelInit()
     // Palace Midas's garden (OPEN_ISSUES 437). Tihocan leaves out the faces edge on alone: a thin strip there is the
     // statues' platform's top. Every other level draws every face, and the test costs it nothing.
     // Tihocan's slivers are drawn as two triangles: the fight at its end, seen from the water
+    // Atlantis as Tihocan: its first hall, the six eggs in view
 #if defined(SLIVERS) && SLIVERS > 0
     f.edges = SLIVERS >> gLevelID & 1;      // testing
 #else
-    f.edges = gLevelID == LVL_TR1_6 ? 2 : gLevelID == LVL_TR1_7B;
+    f.edges = gLevelID == LVL_TR1_6 ? 2 : gLevelID == LVL_TR1_7B || gLevelID == LVL_TR1_10B;
 #endif
     for (int32 l = 0; l < 3; l++) {
         f.pools[l] = gDetailPoolVram[l];
@@ -2506,6 +2360,7 @@ void renderLevelInit()
     f.clear = clearCommand();
     f.vertices = gVertices;
     extern bool isCutsceneLevel();      // level.h
+    f.meshesByDepth = isCutsceneLevel();
     f.itemsAnywhere = isCutsceneLevel();    // retail draws every room's objects in a cutscene (draw.h drawCinematicRooms)
     render::frameInit(f);
 #ifndef HUE_ROWS
@@ -2594,14 +2449,14 @@ static bool gCrystalStaged;
 
 // --- the inventory ring's meshes ----------------------------------------------
 
-// Those only the ring draws lie in VDP2's VRAM (os.cpp osRingMeshes), and are read in the rooms' rotations
+// Those only the ring draws lie in VDP2's VRAM or low work RAM (os.cpp osRingMeshes), and are read in the rooms' rotations
 // (verticesRoomsRoom), which the ring's frames don't use: copied there before the first of them, and again
 // after any frame with rooms (the scene behind the ring drawn again).
 static const void* gRing;       // none: with the level's others
 static uint32 gRingBytes;
 static bool gRingIn;            // they're in the rooms' rotations
 
-static void ringCopy()
+static __attribute__((section(".lowcode"), noinline, optimize("Os"))) void ringCopy()
 {
     uint32_t room;
     uint32* out = (uint32*)render::verticesRoomsRoom(room);
@@ -2617,11 +2472,13 @@ static void ringCopy()
 }
 
 // The level's store with the ring's records where they're read, copied there for the renderer's tables (verticesInit).
-static void ringLevel(uint8* store)
+static __attribute__((section(".lowcode"), noinline, optimize("Os"))) void ringLevel(uint8* store)
 {
     const render::MeshStore* s = (const render::MeshStore*)store;
     gRing = osRingMeshes(gRingBytes);
     gRingIn = false;
+    gRingTable = !s->ring ? nullptr : gRing ? (const uint16*)gRing : (const uint16*)(store + s->ring);
+    render::gRingOrders = (const uint8*)gRingTable;
     if (!gRing)
         return;
     uint32_t room;
@@ -2632,6 +2489,7 @@ static void ringLevel(uint8* store)
         while (1);  // TODO error screen
     }
     ringCopy();
+    render::gRingOrders = (const uint8*)at;
     // an offset from the store, past its end or before its start
     const uint32 move = at - (uint32(store) + s->ring);
     uint32* records = (uint32*)(store + s->records);
