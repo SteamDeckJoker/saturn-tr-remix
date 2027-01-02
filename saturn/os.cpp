@@ -439,17 +439,30 @@ static uint32 loadPatched(int32 file, int32 patch, void* dst, uint32 maxSize)
         crashLog("PATCH", size);
         while (1);  // TODO error screen
     }
-    p += 2;
+    const uint32 own = ((const uint32*)p)[1];
+    p += 4;
     uint16* to = (uint16*)dst;
+    const uint16* from = to;
     while (p[0] | p[1])
     {
-        to += p[0];
+        uint32 keep = p[0];
         uint32 n = p[1];
         p += 2;
-        while (n--)
-            *to++ = *p++;
+        if (from == to) {
+            from = to += keep;
+        } else {
+            while (keep--)
+                *to++ = *from++;
+        }
+        if (n & 0x8000) {
+            from += int16(n << 1) >> 1;
+        } else {
+            from += n;
+            while (n--)
+                *to++ = *p++;
+        }
     }
-    return size;
+    return own;
 }
 
 // High work RAM the program leaves (from its bss's end to the master's
