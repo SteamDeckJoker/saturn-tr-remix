@@ -2140,6 +2140,28 @@ struct HueBlock                             // tools/huerows.py block
 
 static struct { bool on; uint8 captured; uint32 rgb, fine; uint8 codes[ROOM_SHADES]; } gHueLoaded;   // the loaded level's, its colours in CRAM
 
+// A colour of the rows or the plane (0x00BBGGRR) with more contrast: each channel v to 5/4 v (v / 255) ^ 1/4, darker below
+// 104 of 255, brighter and more coloured above (Andreas, 2027-01-02: the multiplied light looked flat). A power, so
+// the rows' entries stay a fixed ratio apart; the light's step codes are divided by HUE_CONTRAST for it (faces.cpp), and so
+// light darkens as before. tools/planehue.py light_log has the plane's.
+LEVEL_START uint32_t hueContrast(uint32_t colour)
+{
+    uint32 out = 0;
+    for (int32 shift = 0; shift < 24; shift += 8)
+    {
+        const uint32 v = (colour >> shift) & 255;
+        uint32 root = 0;            // 64 x v ^ 1/4, which is under 256
+        for (uint32 bit = 128; bit; bit >>= 1)
+        {
+            const uint32 r = root | bit, square = r * r;
+            if (square * square <= v << 24)
+                root = r;
+        }
+        out |= X_MIN((v * root * 5) >> 10, 255u) << shift;
+    }
+    return out;
+}
+
 uint32 renderHueLoaded(uint32 texSize)
 {
     gHueLoaded.on = false;
@@ -2156,7 +2178,7 @@ uint32 renderHueLoaded(uint32 texSize)
     screenSpriteCalc(true);     // the colours go in as they're read: 1024 longs
     volatile uint32* cram = (volatile uint32*)VDP2_CRAM;
     for (int32 n = 0; n < 1024; n++) {
-        cram[n] = b->rows[n];
+        cram[n] = hueContrast(b->rows[n]);
     }
     return texSize - sizeof(HueBlock);
 }
