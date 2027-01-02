@@ -46,6 +46,17 @@ SHAFT_DATA uint16 gShaftTables[SHAFT_TABLES * 4] __attribute__((aligned(16))) = 
 static uint32 gShaftTable, gShaftSeen, gShaftLevel = ~0u;
 static const ShaftInfo* gShaftFirst;
 static int32 gShaftCount;
+enum { SHAFT_LEVEL_MOST = 12 };
+static RectMinMax gShaftClip[SHAFT_LEVEL_MOST];     // what the picture shows of each one's rooms, through their doors
+
+SHAFT_CODE bool shaftLevel()
+{
+    for (uint32 i = 0; i < sizeof(kShafts) / sizeof(kShafts[0]); i++) {
+        if (kShafts[i].level == gLevelID)
+            return true;
+    }
+    return false;
+}
 
 SHAFT_CODE void shaftSeen(int32 room)
 {
@@ -62,6 +73,15 @@ SHAFT_CODE void shaftSeen(int32 room)
     for (int32 k = 0; k < gShaftCount; k++) {
         for (int32 i = 0; i < 6; i++) {
             if (gShaftFirst[k].rooms[i] == room) {
+                const RectMinMax &c = rooms[room].clip;
+                RectMinMax &all = gShaftClip[k];
+                if (!(gShaftSeen >> k & 1)) {
+                    all = c;
+                }
+                all.x0 = X_MIN(all.x0, c.x0);
+                all.y0 = X_MIN(all.y0, c.y0);
+                all.x1 = X_MAX(all.x1, c.x1);
+                all.y1 = X_MAX(all.y1, c.y1);
                 gShaftSeen |= 1 << k;
             }
         }
@@ -140,10 +160,11 @@ SHAFT_CODE static void shaftSide(const ShaftInfo &s, int32 i, int32 near)
             {
                 const int32 x[4] = { left >> 16, right >> 16, r >> 16, l >> 16 };
                 const int32 y[4] = { int16(left), int16(right), int16(r), int16(l) };
-                const bool off = (x[0] < 0 && x[1] < 0 && x[2] < 0 && x[3] < 0) || (y[0] < 0 && y[1] < 0 && y[2] < 0 && y[3] < 0) ||
-                    (x[0] >= FRAME_WIDTH && x[1] >= FRAME_WIDTH && x[2] >= FRAME_WIDTH && x[3] >= FRAME_WIDTH) ||
-                    (y[0] >= FRAME_HEIGHT && y[1] >= FRAME_HEIGHT && y[2] >= FRAME_HEIGHT && y[3] >= FRAME_HEIGHT);
-                if (!off)
+                // what of it can be seen
+                const RectMinMax &c = gShaftClip[&s - gShaftFirst];
+                const int32 x0 = X_MAX(X_MIN(X_MIN(x[0], x[1]), X_MIN(x[2], x[3])), c.x0), x1 = X_MIN(X_MAX(X_MAX(x[0], x[1]), X_MAX(x[2], x[3])), c.x1);
+                const int32 y0 = X_MAX(X_MIN(X_MIN(y[0], y[1]), X_MIN(y[2], y[3])), c.y0), y1 = X_MIN(X_MAX(X_MAX(y[0], y[1]), X_MAX(y[2], y[3])), c.y1);
+                if (x0 < x1 && y0 < y1)
                 {
                     const uint32 at = gShaftTable++ & (SHAFT_TABLES - 1);
                     const int32 light = ray.light * near >> 6;
@@ -154,8 +175,7 @@ SHAFT_CODE static void shaftSide(const ShaftInfo &s, int32 i, int32 near)
                     table[1] = table[2] = shaftColor(light * q * q >> shift, bright);
                     const int32 bucket = renderShaftQuad(SHAFT_HOW | at, left, l, r, right, (depth + z0 + z1) >> 2);
                     if (gRaysAdded && bucket >= 0) {
-                        raysQuad(X_MIN(X_MIN(x[0], x[1]), X_MIN(x[2], x[3])), X_MIN(X_MIN(y[0], y[1]), X_MIN(y[2], y[3])),
-                                 X_MAX(X_MAX(x[0], x[1]), X_MAX(x[2], x[3])), X_MAX(X_MAX(y[0], y[1]), X_MAX(y[2], y[3])), bucket);
+                        raysQuad(x0, y0, x1, y1, bucket);
                     }
                 }
             }
@@ -195,6 +215,7 @@ SHAFT_CODE void shaftFlush()
 }
 #else
 uint16 gShaftTables[4];
+bool shaftLevel() { return false; }
 void shaftSeen(int32) {}
 void shaftFlush() {}
 #endif

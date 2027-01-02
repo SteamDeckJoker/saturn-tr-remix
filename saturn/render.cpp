@@ -2598,9 +2598,9 @@ LEVEL_START void renderLevelInit()
     // the rooms' vertices and faces come to high work RAM as views want them
     render::streamInit((uint8_t*)highAlloc(ROOM_STREAM_BYTES), ROOM_STREAM_BYTES, gGeometry, level.roomsCount, roomSource);
 #ifdef HUE_ROWS
-    raysLevel(!gHueMarks);
+    raysLevel(shaftLevel() && !gHueMarks);
 #else
-    raysLevel(true);
+    raysLevel(shaftLevel());
 #endif
 }
 

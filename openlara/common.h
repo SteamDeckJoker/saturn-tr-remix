@@ -3246,6 +3246,7 @@ void renderMeshSwap(int32 a, int32 b);          // two level meshes trade places
 void renderBolt(int32 x1, int32 y1, int32 z1, int32 x2, int32 y2, int32 z2, int32 width);  // view space
 void renderShadowCall(const ItemObj* item, int32 floor, int32 size);
 int32 renderShaftQuad(uint32 how, int32 a, int32 b, int32 c, int32 d, int32 depth);  // saturn/shafts.cpp's
+bool shaftLevel();      // the level has some
 void shaftSeen(int32 room);
 void shaftFlush();
 void renderShadows();       // the shadows drawn as gShadowsOriginal has them, from the next frame

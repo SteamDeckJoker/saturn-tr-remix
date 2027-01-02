@@ -66,11 +66,11 @@ RAY_CODE void raysQuad(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t b
         gX1 = gY1 = -0x7FFF;
         gBucket = bucket;
     }
+    gBucket = X_MAX(gBucket, bucket);
     gX0 = X_MIN(gX0, x0);
     gY0 = X_MIN(gY0, y0);
     gX1 = X_MAX(gX1, x1);
     gY1 = X_MAX(gY1, y1);
-    gBucket = X_MAX(gBucket, bucket);
 }
 
 static inline uint32_t halved(uint32_t corner)
