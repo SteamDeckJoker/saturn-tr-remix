@@ -11,7 +11,7 @@ EWRAM_DATA TargetInfo tinfo;
 EWRAM_DATA int32 gGamma;
 EWRAM_DATA int32 gControlMethod;
 #ifndef START_LIGHTING
-#define START_LIGHTING 1    // Remix, where the disc has it; a test's build may start at Original (0) or Remix+ (2)
+#define START_LIGHTING 1    // Remix, where the disc has it; a test's build may start at Original (0) Remix+ (2), Remaster (3) or Remaster+ (4)
 #endif
 EWRAM_DATA uint8 gPs1ColoursWanted = START_LIGHTING;    // till a saved game's is loaded
 EWRAM_DATA uint8 gPs1Colours;

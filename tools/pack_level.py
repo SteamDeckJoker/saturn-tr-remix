@@ -85,6 +85,7 @@ table (TextureTable.object_art); they have no mip levels.
 import bisect
 import collections
 import copy
+import functools
 import math
 import os
 import re
@@ -1860,6 +1861,104 @@ def crunch_lab():
     return os.environ.get("CRUNCH_LAB") == "1"
 
 
+@functools.lru_cache(None)
+def remaster_art():
+    """{room texture: its picture, h x w x 3, 0 .. 31} of the remaster's textures brought to the Saturn's sizes
+    (tools/remaster.py), from the file REMASTER_TEX names (a test's; none without it)."""
+    path = os.environ.get("REMASTER_TEX")
+    if not path:
+        return {}
+    with np.load(path) as art:
+        return {int(name): art[name].astype(np.float64) for name in art.files}
+
+
+def object_parts(lvl, psx):
+    """{object texture of the Saturn's: (the PlayStation's, x0, y0, x1, y1)}: which part of it, 0 .. 1, its face
+    shows. The Saturn's fences, doors and vines are cut in tiles where the PlayStation has one large face."""
+    ours, theirs = trsat.meshes(lvl, edited=False), trpsx.meshes(psx)
+    models = {m["type"]: m for m in psx.models}
+    statics = {s["id"]: s for s in psx.static_meshes}
+    pairs = {(m["start"] + k, models[m["type"]]["start"] + k) for m in lvl.models if m["type"] in models
+             for k in range(min(m["count"], models[m["type"]]["count"]))}
+    pairs |= {(s["mesh"], statics[s["id"]]["mesh"]) for s in lvl.static_meshes if s["id"] in statics}
+    parts = {}
+    for i, j in sorted(pairs):
+        quads = []
+        for corners, which in theirs[j].quads:
+            if which >= 256:
+                x0, y0, x1, y1 = ps1art.rect(psx.object_textures[which])
+                uv = (np.array(psx.object_textures[which]["uv"], float) - [x0, y0]) / [max(x1 - x0 - 1, 1), max(y1 - y0 - 1, 1)]
+                at = np.array([theirs[j].vertices[k] for k in corners], float)
+                quads.append((which, at[0], at[1] - at[0], at[3] - at[0], uv[0], uv[1] - uv[0], uv[2] - uv[0]))
+        for kind, idx, flags in ours[i].faces:
+            if kind in (trsat.MESH_T_COLOR, trsat.MESH_R_COLOR) or kind in trsat.MESH_TRIANGLES or len(idx) != 4:
+                continue
+            number = flags >> 4
+            at = np.array([ours[i].vertices[k] for k in idx], float)
+            for which, origin, across, down, uv, du, dv in quads:
+                sides = np.stack([across, down], axis=1)
+                k = np.linalg.lstsq(sides, (at - origin).T, rcond=None)[0]
+                if number in parts or np.abs(sides @ k - (at - origin).T).max() > 4 or k.min() < -.02 or k.max() > 1.02:
+                    continue
+                shown = uv + k[0][:, None] * du + k[1][:, None] * dv
+                parts[number] = (which, *shown.min(axis=0), *shown.max(axis=0))
+    return parts
+
+
+def remaster_objects(lvl, psx, groups, there, clear):
+    """The object textures of the file REMASTER_OBJECTS names in place of the PlayStation's: each
+    {its object texture: h x w x 4, 0 .. 31 and whether it is solid}, laid on a tile the way the PlayStation's picture
+    lies there, in 16 colours of its own (colour 0 kept see-through, a trimmed triangle's colour 15 its end code)."""
+    path = os.environ.get("REMASTER_OBJECTS")
+    if not path:
+        return
+    out, drawn = bytearray(lvl.object_tex_data), set()
+    with np.load(path) as file:
+        art = {int(name): file[name].astype(np.float64) for name in file.files}
+    parts = object_parts(lvl, psx)
+    for number, group in enumerate(groups):
+        which, left, top, right, bottom = (there[number], 0, 0, 1, 1) if there[number] in art else parts.get(number, [None] * 5)
+        if which not in art:
+            continue
+        new = art[which]
+        t = psx.object_textures[which]
+        x0, y0, x1, y1 = ps1art.rect(t)
+        rows = np.frombuffer(psx.tiles[t["tile"]], dtype=np.uint8).reshape(256, 128)[y0:y1]
+        was = texart.to_rgb(psx.cluts[t["clut"]])[np.stack([rows & 15, rows >> 4], axis=2).reshape(y1 - y0, 256)[:, x0:x1]]
+        part = np.s_[round(top * (y1 - y0)):round(bottom * (y1 - y0)), round(left * (x1 - x0)):round(right * (x1 - x0))]
+        was, new = was[part], new[part]
+        if not new.size:
+            continue
+        for pix, w, h, lut, variant in group:
+            if not w or not h or pix + w * h // 2 > len(out) or lut + 32 > len(out):
+                continue
+            texels = texart.texels_of(bytes(out[pix:pix + w * h // 2]), w, h)
+            colors = list(struct.unpack_from(">16H", out, lut))
+            rgb, see = texart.to_rgb(colors)[texels], number in clear
+            kept = (texels == 15) if variant else np.zeros(texels.shape, bool)
+            def fitted(o):
+                down, across = max(o.shape[0] // h, 1), max(o.shape[1] // w, 1)
+                if o.shape[:2] == (h * down, w * across):       # the means of whole blocks
+                    return o.reshape(h, down, w, across, -1).mean(axis=(1, 3))
+                return o[np.arange(h) * o.shape[0] // h][:, np.arange(w) * o.shape[1] // w]
+            ways = list(zip(ps1art.orientations(was), ps1art.orientations(new)))
+            best = min(ways, key=lambda way: np.abs(fitted(way[0]) - rgb)[~kept].mean() if (~kept).any() else 0)[1]
+            best = fitted(best)
+            solid = ~kept & ((best[..., 3] >= .5) | (not see))
+            if not solid.any():
+                continue
+            first, last = int(see), int(variant)
+            table = colors[:first] + [texart.from_rgb(c) for c in texart.kmeans_colors(best[..., :3][solid], 16 - first - last)] + colors[16 - last:]
+            index = texart.nearest_colors(best[..., :3], table, range(first, 16 - last))
+            index[~solid] = 0
+            index[kept] = 15
+            out[pix:pix + w * h // 2] = texart.pack_texels(index)
+            struct.pack_into(">16H", out, lut, *table)
+            drawn.add(which)
+    lvl.object_tex_data = bytes(out)
+    print(f"{lvl.name}: {len(drawn)} object textures the remaster's")
+
+
 class TextureTable:
     """Texture entries as VDP1 command fields, plus the blob loaded at
     VRAM_TEX_BASE. Room textures come first with fixed indices (animated
@@ -1873,6 +1972,7 @@ class TextureTable:
         self.lvl = lvl
         self.sub = bytearray(whole_textures(lvl))
         self.mips = {}      # (full-res offset, factor) -> a mip level's 4-bit texels (room_art)
+        self.remastered = set()     # the room textures drawn from the remaster (remaster_art)
         self.plain = None   # the room textures' sources before room_art's rework (shade_source)
         self.blob = bytearray()
         self.obj_off = self.add_segment(lvl.object_tex_data)
@@ -2082,7 +2182,7 @@ class TextureTable:
         for i, t in enumerate(self.lvl.room_textures):
             if "derived" not in t:
                 groups.setdefault(t["sub"][0] * 8, []).append(i)
-        kept, diffs, by_looks = [], [], []
+        kept, diffs, by_looks, remastered = [], [], [], []
         for offset, members in groups.items():
             t = self.lvl.room_textures[members[0]]
             w, h = t["w"] * 2, t["h"] * 2
@@ -2114,6 +2214,10 @@ class TextureTable:
                 continue
             texels, colors, d = found
             diffs.append(d)
+            drawn = remaster_art().get(members[0])
+            if drawn is not None and not transparent and drawn.shape[:2] == texels.shape:
+                texels, colors = texart.kmeans_fit(drawn, np.ones(texels.shape, bool), False, 0)
+                remastered += members
             colors = [ps1art.lit(c, held) for c in colors]
             pixels = texart.pack_texels(texels)
             self.sub[offset:offset + len(pixels)] = pixels
@@ -2123,6 +2227,9 @@ class TextureTable:
                 for level in range(ROOM_TABLES):
                     struct.pack_into(">16H", self.blob, colr + level * TABLE_BYTES, *colors)
         self.derived_follow()
+        if remastered:
+            print(f"{self.lvl.name}: {len(remastered)} room textures the remaster's")
+        self.remastered = set(remastered)
         if ps1:
             print(f"{self.lvl.name}: {len(self.lvl.room_textures) - len(kept)} of {len(self.lvl.room_textures)} room textures "
                   f"the PlayStation's (mean difference {sum(diffs) / max(len(diffs), 1):.2f} of 31, at most {max(diffs, default=0):.2f}); "
@@ -2149,7 +2256,8 @@ class TextureTable:
                 raise ValueError(f"room textures at {offset:#x} share texels but not colour tables")
             attr = TEX_ATTR_AKILL if any(self.entries[i][3] & TEX_ATTR_AKILL for i in members) else 0
             texels = texart.texels_of(bytes(self.sub[offset:offset + w * h // 2]), w, h)
-            texels, colors = texart.bands_reweighted(texels, colors, bool(attr))
+            if members[0] not in self.remastered or os.environ.get("REMASTER_REWORK") == "1":
+                texels, colors = texart.bands_reweighted(texels, colors, bool(attr))
             pixels = texart.pack_texels(texels)
             self.sub[offset:offset + len(pixels)] = pixels
             tables = [colors]
@@ -3681,6 +3789,7 @@ def ps1_objects(lvl, psx):
         there = [there[i].most_common(1)[0][0] if i in there else None for i in range(len(groups))]
         before = lvl.object_tex_data
         lvl.object_tex_data, objects = ps1art.recolour(ps1, before, groups, (psx, there, clear, trimmed))
+        remaster_objects(lvl, psx, groups, there, clear)
     object_groups = groups
     groups = [[(t["tile"] * 8, t["w"], t["h"], ((t["clut"] + t["tile"]) & 0xFFFF) * 8, False)] for t in lvl.item_textures]
     if ps1:

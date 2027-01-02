@@ -2888,7 +2888,8 @@ extern int32 gGamma;            // the options' Gamma, -127..127, the screen's c
 extern int32 gControlMethod;    // the Controls page's, 0..2 (retail's 0x060637f0), not saved
 // The Graphics item's Visual Enhancements, as far as the disc has them (osPs1Colours): Original (0), the
 // Saturn's colours and light; Remix (1), the PlayStation's, with the crunch lab's room textures (Anti-Crunch,
-// tools/texart.py); Remix+ (2), that with the light multiplied too (Multiply Light, tools/huerows.py). The
+// tools/texart.py); Remix+ (2), that with the light multiplied too (Multiply Light, tools/huerows.py); Remaster (3)
+// and Remaster+ (4), Remix and Remix+ with Tomb Raider I-III Remastered's textures (tools/remaster.py). The
 // choice, saved with the game, and what the level loaded has, which is the choice as it was when it loaded.
 extern uint8 gPs1ColoursWanted;
 extern uint8 gPs1Colours;
@@ -3379,6 +3380,12 @@ void osDrawDebug(); // the platform's debug menu and lines, and the fps counter,
 #endif
 void osSetGamma(int32 gamma);   // the screen's colour offsets on gGamma
 int32 osPs1Colours();           // the most gPs1Colours can be with this disc's levels
+inline int32 visualWanted()     // gPs1ColoursWanted as this disc has it: without the remaster's levels, Remix's in the same light
+{
+    const int32 most = osPs1Colours();
+    const int32 wanted = gPs1ColoursWanted > 2 && gPs1ColoursWanted > most ? gPs1ColoursWanted - 2 : gPs1ColoursWanted;
+    return X_MIN(most, wanted);
+}
 void osDimTitle(bool dim);      // the title's picture dimmed under the Controls page
 void osFadeOut();               // the frame shown to black, returning when it is
 bool osCheckSave();

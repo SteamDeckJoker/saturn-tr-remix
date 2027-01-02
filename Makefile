@@ -85,7 +85,7 @@ PS1_PALETTE ?= 1
 PS1_LIGHTING ?= 1
 CFLAGS  += -DPS1_LIGHTING=$(PS1_LIGHTING)
 ifdef START_LIGHTING
-CFLAGS  += -DSTART_LIGHTING=$(START_LIGHTING)     # testing: Visual Enhancements at the start, 0 Original, 1 Remix, 2 Remix+
+CFLAGS  += -DSTART_LIGHTING=$(START_LIGHTING)     # testing: Visual Enhancements at the start, 0 Original, 1 Remix, 2 Remix+, 3 Remaster, 4 Remaster+
 endif
 # PAL_SPEED: the game on a PAL Saturn (50 Hz): full, its own speed at 25 frames a second, every fifth of them two
 # ticks on; slow, a tick a frame, 17% slow and even (saturn/main.cpp pairTicks). Nothing to a 60 Hz Saturn.
@@ -305,9 +305,9 @@ BY_MARKER    = $(sort $(patsubst $(FMVPACK)/INDEX.BIN,$(FMVPACK)/made,$(patsubst
 	$(filter-out $(LEVEL_FILES),$(1)))) $(addsuffix .made,$(basename $(filter $(LEVEL_FILES),$(1)))))
 define DISC_RULE
 $(if $(strip $(2)),$$(shell mkdir -p $(1))$$(file >$(1)/disc_files.txt,$(2)))
-$(1)/disc/tomb.cue: $(1)/0MAIN.BIN $(wildcard disc/*) tools/mkdisc.py $(DISC)/filelist.txt $(call BY_MARKER,$(foreach e,$(2),$(lastword $(subst =, ,$(e)))) $(3))
+$(1)/disc/tomb.cue: $(1)/0MAIN.BIN $(wildcard disc/*) tools/mkdisc.py tools/levelpatch.py $(DISC)/filelist.txt $(call BY_MARKER,$(foreach e,$(2),$(lastword $(subst =, ,$(e)))) $(3))
 	@$$(PY) tools/housekeep.py check --over $(1)/disc
-	$$(PY) tools/mkdisc.py $(if $(findstring DATATR2/,$(2)),--data-sectors $(GAME_DATA_SECTORS)) --ip $(DISC)/IP.BIN --cue "$(ORIGCUE)" --out $(1)/disc --name tomb \
+	$$(PY) tools/mkdisc.py $(if $(findstring DATATR2/,$(2)),--data-sectors $(GAME_DATA_SECTORS)) $(if $(findstring REMDATA/,$(2)),$(SET_PATCHES)) --ip $(DISC)/IP.BIN --cue "$(ORIGCUE)" --out $(1)/disc --name tomb \
 		$(if $(3),--form2 $(3) $(if $(MAIN_BUILD),--share "$(MAIN_BUILD)/shared")) 0MAIN.BIN=$(1)/0MAIN.BIN $(DISC_TXT) $(if $(strip $(2)),@$(1)/disc_files.txt)
 	-@$$(PY) tools/housekeep.py --if-due
 endef
@@ -448,13 +448,32 @@ DIR_data_hue     := HUEDATA
 DIR_data_hue_tr2 := HUETR2
 REMIX_SETS := $(if $(wildcard $(PSXDATA)/*.PSX),$(if $(filter 00,$(PS1_PALETTE)$(PS1_LIGHTING)),,data_ps1 data_ps1_tr2) \
 	$(if $(filter 111,$(HUE_ROWS)$(PS1_PALETTE)$(PS1_LIGHTING)),data_hue data_hue_tr2))
-LEVEL_SETS := data_tr2 $(strip $(REMIX_SETS))
+# Remaster and Remaster+ (data_rem, data_rem_hue): Remix and Remix+ with the textures of Tomb Raider I-III Remastered,
+# as its owner has converted them (tools/remaster.py, tools/remaster_objects.py) into the folder REMASTER: a level's
+# <level>.rooms.npz and <level>.objects.npz. A level with neither is Remix's or Remix+'s, which takes no room on the disc
+# (tools/mkdisc.py keeps the same files once), and with none at all the disc and its menu are without the two.
+REMASTER ?= $(ER)/remaster
+REMASTER_LEVELS := $(strip $(foreach l,$(LEVELS),$(if $(wildcard $(REMASTER)/$(l).rooms.npz $(REMASTER)/$(l).objects.npz),$(l))))
+DIR_data_rem         := REMDATA
+DIR_data_rem_tr2     := REMTR2
+DIR_data_rem_hue     := RMHDATA
+DIR_data_rem_hue_tr2 := RMHTR2
+PLAIN_data_rem         := data_ps1
+PLAIN_data_rem_tr2     := data_ps1_tr2
+PLAIN_data_rem_hue     := data_hue
+PLAIN_data_rem_hue_tr2 := data_hue_tr2
+REMASTER_SETS := $(if $(and $(REMASTER_LEVELS),$(filter data_hue,$(REMIX_SETS))),data_rem data_rem_tr2 data_rem_hue data_rem_hue_tr2)
+LEVEL_SETS := data_tr2 $(strip $(REMIX_SETS)) $(REMASTER_SETS)
+# Their levels are on the disc as the differences from the plain set's where those are few (tools/levelpatch.py)
+SET_PATCHES := $(foreach s,$(REMASTER_SETS),--patch $(DIR_$(s))=$(DIR_$(PLAIN_$(s))))
+# $(call SET_OF,set,level): the folder of build/ that the set has the level from
+SET_OF = $(if $(PLAIN_$(1)),$(if $(filter $(2),$(REMASTER_LEVELS)),$(1),$(PLAIN_$(1))),$(1))
 # a floor and ceiling on VDP2 (tools/planepack.py), where saturn/planes.txt names the level
 PLANE_LEVELS := $(shell grep -o '^LEVEL[0-9A-Z]*' saturn/planes.txt)
 GAME_DISC += $(foreach l,$(PLANE_LEVELS),$(foreach e,PLC PLN,DATA/$(l).$(e)=build/data/$(l).$(e)))
 # the levels again in the game's other looks (LEVEL_SETS, below): all but their sound, which is the same
-GAME_DISC += $(foreach s,$(LEVEL_SETS),$(foreach l,$(LEVELS),$(foreach e,PKD TEX SUB ITX MSH,$(DIR_$(s))/$(l).$(e)=build/$(s)/$(l).$(e))) \
-	$(foreach l,$(PLANE_LEVELS),$(foreach e,PLC PLN,$(DIR_$(s))/$(l).$(e)=build/$(s)/$(l).$(e))))
+GAME_DISC += $(foreach s,$(LEVEL_SETS),$(foreach l,$(LEVELS),$(foreach e,PKD TEX SUB ITX MSH,$(DIR_$(s))/$(l).$(e)=build/$(call SET_OF,$(s),$(l))/$(l).$(e))) \
+	$(foreach l,$(PLANE_LEVELS),$(foreach e,PLC PLN,$(DIR_$(s))/$(l).$(e)=build/$(call SET_OF,$(s),$(l))/$(l).$(e))))
 # the title and loading pictures (saturn/screen.h)
 PICTURES := USATIT USAOPT GYM224 AZTEC224 GREEK224 EGYPT224 ATLAN224 EIDOS224 CRED224 ENDPG224
 GAME_DISC += $(foreach p,$(PICTURES),BINDATA/$(p).BIN=$(DISC)/files/BINDATA/$(p).BIN)
@@ -489,8 +508,8 @@ $(shell mkdir -p build/data && (echo $(OBJECT_ART) | cmp -s - build/data/object_
 # is packed again when they change.
 $(shell (echo $(CRUNCH_LAB) $(FINE_LIGHT) $(FINE_STEPS) BRAID=0 | cmp -s - build/data/switches || echo $(CRUNCH_LAB) $(FINE_LIGHT) $(FINE_STEPS) BRAID=0 > build/data/switches))
 SWITCHES_data_tr2 := $(CRUNCH_LAB) $(FINE_LIGHT) $(FINE_STEPS)
-$(foreach s,data_ps1 data_ps1_tr2 data_hue data_hue_tr2,$(eval SWITCHES_$(s) := $(PS1_PALETTE) $(PS1_LIGHTING) $(FINE_LIGHT) $(FINE_STEPS)))
-$(foreach s,data_tr2 data_ps1 data_ps1_tr2 data_hue data_hue_tr2,$(shell mkdir -p build/$(s) && (echo $(SWITCHES_$(s)) | cmp -s - build/$(s)/switches || echo $(SWITCHES_$(s)) > build/$(s)/switches)))
+$(foreach s,data_ps1 data_ps1_tr2 data_hue data_hue_tr2 $(REMASTER_SETS),$(eval SWITCHES_$(s) := $(PS1_PALETTE) $(PS1_LIGHTING) $(FINE_LIGHT) $(FINE_STEPS)))
+$(foreach s,data_tr2 data_ps1 data_ps1_tr2 data_hue data_hue_tr2 $(REMASTER_SETS),$(shell mkdir -p build/$(s) && (echo $(SWITCHES_$(s)) | cmp -s - build/$(s)/switches || echo $(SWITCHES_$(s)) > build/$(s)/switches)))
 # Each level keeps its own line of saturn/planes.txt (build/planes/<level>, empty if it has none) and is packed
 # again when that line changes, not another level's. A line seen for the first time takes the file's date.
 # Only the levels planes.txt names are packed again for a change to tools/planepack.py.
@@ -548,6 +567,13 @@ $(eval $(call LEVEL_SET,data_ps1,pack_level.py,$(SET_REMIX) BRAID=0))
 $(eval $(call LEVEL_SET,data_ps1_tr2,pack_level.py,$(SET_REMIX),$(LARA2)))
 $(eval $(call LEVEL_SET,data_hue,pack_hue.py,$(SET_REMIX) HUE_CURVE=ps1 BRAID=0,$(SET_HUE)))
 $(eval $(call LEVEL_SET,data_hue_tr2,pack_hue.py,$(SET_REMIX) HUE_CURVE=ps1,$(SET_HUE) $(LARA2)))
+# Remaster and Remaster+, the same with the level's converted textures
+SET_ART      := REMASTER_TEX="$$(wildcard $(REMASTER)/$$*.rooms.npz)" REMASTER_OBJECTS="$$(wildcard $(REMASTER)/$$*.objects.npz)"
+SET_ART_FROM := $$$$(wildcard $(REMASTER)/$$$$*.rooms.npz $(REMASTER)/$$$$*.objects.npz)
+$(eval $(call LEVEL_SET,data_rem,pack_level.py,$(SET_REMIX) $(SET_ART) BRAID=0,$(SET_ART_FROM)))
+$(eval $(call LEVEL_SET,data_rem_tr2,pack_level.py,$(SET_REMIX) $(SET_ART),$(SET_ART_FROM) $(LARA2)))
+$(eval $(call LEVEL_SET,data_rem_hue,pack_hue.py,$(SET_REMIX) $(SET_ART) HUE_CURVE=ps1 BRAID=0,$(SET_HUE) $(SET_ART_FROM)))
+$(eval $(call LEVEL_SET,data_rem_hue_tr2,pack_hue.py,$(SET_REMIX) $(SET_ART) HUE_CURVE=ps1,$(SET_HUE) $(SET_ART_FROM) $(LARA2)))
 
 # The PlayStation's videos re-encoded for the Saturn (tools/fmvpack.py, docs/ps1-fmv.md), built when the
 # PlayStation disc (PS1TRACK) and ffmpeg (on the PATH, or in FFMPEG_DIR) are there: a Form 2 track after the
