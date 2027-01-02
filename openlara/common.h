@@ -505,9 +505,6 @@ extern uint8* vramPtr;
 extern bool gFly;
 extern bool gInvincible;
 #endif
-#ifdef DEBUG_ROWS       // the disc builder's debug build (Makefile DEBUG_BUILD=1): rows of the Graphics item
-extern bool gShowFps;
-#endif
 
 #define MAX_SAMPLES         180
 
@@ -1790,7 +1787,7 @@ struct ExtraInfoEnemy
 };
 
 #define ENEMIES_EXTRA_BYTES (((MAX_ENEMIES * sizeof(ExtraInfoEnemy)) + 15) & ~15u)
-#define LOW_CODE_BYTES      0x800               // saturn.ld LWCODE
+#define LOW_CODE_BYTES      0x1A00              // saturn.ld LWCODE
 #ifdef FMV_PS1
 #define VIDEO_CODE_BYTES    0x2E00              // the video player's code while none plays (saturn/fmv.cpp)
 #else
@@ -2556,6 +2553,7 @@ enum StringID {
     , STR_OPT_SIMPLE_ITEMS
     , STR_OPT_RESOLUTION
     , STR_OPT_ASPECT
+    , STR_OPT_FRAME_CAP
     , STR_SCALE_25
     , STR_SCALE_50
     , STR_SCALE_75
@@ -2837,7 +2835,7 @@ struct Progress
     uint8 position;
     uint8 bonus;        // the game finished: the bonus game (retail's 0x06092491, saved with the rest)
     uint8 ps1Colours;   // Visual Enhancements, Appearance and Targeting as the game was saved (game.h SAVED_PS1, ...)
-    uint8 shadows;      // gShadowsOriginal (bit 0), gResolutionTall (bit 1), gWidescreen (bit 2) and no gReverb (bit 3) as the game was saved
+    uint8 shadows;      // gShadowsOriginal (bit 0), gResolutionTall (bit 1), gWidescreen (bit 2), no gReverb (bit 3), no gFps60 (bit 4) and gShowFps (bit 5) as the game was saved
 };
 
 // The file in backup RAM: the level played's header (cleared at each
@@ -2904,8 +2902,11 @@ extern uint8 gWidescreen;           // its Aspect Ratio: a view for a 16:9 scree
 extern uint8 gReverb;               // its Reverberation: the sounds echo by the size of the camera's room (saturn/sound.cpp)
 // the Graphics items changed since power-on (GRAPHICS_VISUAL, ...): a load keeps the player's choice for those
 // and takes the saved game's for the rest
-extern uint8 gGraphicsChanged;
-enum { GRAPHICS_VISUAL = 1, GRAPHICS_SHADOWS = 2, GRAPHICS_RESOLUTION = 4, GRAPHICS_APPEARANCE = 8, GRAPHICS_TARGETING = 16, GRAPHICS_ASPECT = 32, GRAPHICS_REVERB = 64 };
+extern uint8 gFps60;                // its Frame Cap: 60 a second where a frame is done in a field (saturn/main.cpp), else 30
+extern uint8 gShowFps;              // its Show FPS: the frames a second and Lara's place (saturn/readout.h)
+extern uint16 gGraphicsChanged;
+enum { GRAPHICS_VISUAL = 1, GRAPHICS_SHADOWS = 2, GRAPHICS_RESOLUTION = 4, GRAPHICS_APPEARANCE = 8, GRAPHICS_TARGETING = 16, GRAPHICS_ASPECT = 32, GRAPHICS_REVERB = 64,
+       GRAPHICS_FPS60 = 128, GRAPHICS_READOUT = 256 };
 extern SaveFile gSaveFile;
 
 extern int32 gCurTrack;

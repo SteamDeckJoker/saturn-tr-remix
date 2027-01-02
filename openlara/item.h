@@ -1029,6 +1029,10 @@ void ItemObj::fxBlood(const vec3i &fxPos, int16 fxAngleY, int16 fxSpeed)
         return;
 
     blood->hSpeed = fxSpeed;
+    // in the PlayStation's colours (gPs1Colours) an item's light of 128 adds two levels of grey, which turned it pink:
+    // one level off instead, as dark a red as the Saturn's own
+    if (gPs1Colours)
+        blood->intensity = 152;
     blood->timer = 4;
     blood->flags |= ITEM_FLAG_ANIMATED;
 }

@@ -26,6 +26,7 @@
 #include "slave.h"
 #include "system.h"
 #include "trace.h"
+#include "readout.h"
 #include "tween.h"
 #include "vram.h"
 
@@ -1145,7 +1146,7 @@ static int32 gShadesFaded;      // the levels the ring's fade has them down (sha
 
 // With the PlayStation's colours (gPs1Colours) the level's colour tables hold their colours as light
 // PS1_BASE of 16 leaves them (tools/pack_level.py's BASE_LIGHT, 8 x that): that light adds nothing,
-// each one above it a level more, and so below it down to PS1_KNEE. The lights under the knee share
+// each one above it half a level more (litLevels), each below it down to PS1_KNEE a level less. The lights under the knee share
 // out what is left of the gouraud's dark half, so light 0 takes 16 off, as it does on the Saturn's
 // colours: what stands in the dark goes to black.
 #ifndef PS1_LIGHTING
@@ -1154,13 +1155,24 @@ static int32 gShadesFaded;      // the levels the ring's fade has them down (sha
 #define PS1_BASE    13
 #define PS1_KNEE    4
 
+// The levels light brighter than PS1_BASE adds: half a level a light, not a whole one (Andreas, 2027-01-02: the
+// picture washed out). What's added is a grey, the same on every channel, where the PlayStation multiplies: a light
+// above the base brightens a texel of mean m by m / 16 of a level, so a whole level fits texels of 16 alone, and
+// the rooms' textures are about half that; black turned grey and red pink. tools/planepack.py lit_levels is the same.
+static constexpr int32 litLevels(int32 above, int32 unit = 1)    // above: in units of a light
+{
+    return X_MIN((above + unit) / (2 * unit), 15);
+}
+
 static int32 shadeLevel(int32 shade)
 {
     const int32 light = 31 - shade;
     if (!gPs1Colours || !PS1_LIGHTING)
         return light;
+    if (light > PS1_BASE)
+        return 16 + litLevels(light - PS1_BASE);
     if (light >= PS1_KNEE)
-        return X_MIN(light + 16 - PS1_BASE, 31);
+        return light + 16 - PS1_BASE;
     return light * (PS1_KNEE + 16 - PS1_BASE) / PS1_KNEE;
 }
 
@@ -1176,7 +1188,7 @@ static uint16 objectShade(int32 g, int32 now)
     if (gPs1Colours && PS1_LIGHTING)
     {
         const int32 light = 31 - g;
-        int32 down = (light >= PS1_BASE ? -X_MIN(light - PS1_BASE, 15) : int32(kObjectCurve[light])) - now;
+        int32 down = (light >= PS1_BASE ? -litLevels(light - PS1_BASE) : int32(kObjectCurve[light])) - now;
 #ifdef OBJECT_CAP16
         down = X_MIN(down, 16);
 #endif
@@ -1189,7 +1201,7 @@ static uint16 objectShade(int32 g, int32 now)
 // The object curve's steps off at a whole light (negative: brighter).
 static int32 curveSteps(int32 light)
 {
-    return light >= PS1_BASE ? -X_MIN(light - PS1_BASE, 15) : int32(kObjectCurve[light]);
+    return light >= PS1_BASE ? -litLevels(light - PS1_BASE) : int32(kObjectCurve[light]);
 }
 
 // Shade q's entry for a mesh or a sprite, by quarter levels (0 .. 127), now levels up. With the PlayStation's
@@ -1935,7 +1947,7 @@ void renderHolesShown(bool shown)
 // which each room texture's faces are that dark. A half-transparent one darkens what's
 // behind it however dark it is, so it stays.
 // Each room texture's shades with the PlayStation's light (faces.h ShadeRebase, OPEN_ISSUES 398). Light
-// PS1_BASE leaves a colour table as it is, each light above it is a level brighter; below it, the steps
+// PS1_BASE leaves a colour table as it is, each light above it is half a level brighter (litLevels); below it, the steps
 // to take off every channel that put the texels nearest what the PlayStation's multiply and dither
 // draw. The packer works them out (tools/planepack.py shade_tables), the pictures with the same steps
 // sharing a table, and lays them after the level's .SUB, and they last until the rooms' stream is claimed (os.cpp osShadeTables).
@@ -2058,7 +2070,7 @@ LEVEL_START static void rebaseInit(uint32 count)
             for (int32 s = 0; s < ROOM_SHADES; s++)
             {
                 const int32 q = 1 << SHADE_FINE, fine = X_MAX(31 * q - s, 0), light = fine >> SHADE_FINE, part = fine & (q - 1);
-                const int32 d = !from.rock && light >= PS1_BASE ? -X_MIN((fine - PS1_BASE * q + q / 2) >> SHADE_FINE, 15)
+                const int32 d = !from.rock && light >= PS1_BASE ? -litLevels(fine - PS1_BASE * q, q)
                               : (from.steps[light] * (q - part) + from.steps[light + 1] * part + q / 2) >> SHADE_FINE;
                 CLASS(cls)[s] = d > 16 ? uint16(SHADE_DEEP | d) : uint16((16 - d) * 1057);
             }
@@ -2616,6 +2628,12 @@ __attribute__((noinline, section(".unpause"))) static Room* roomSeenNext(Room* r
 }
 
 bool gListPending;
+static uint32 gFrameFields = 2, gListFields = 2;    // vdp1Fields, the frame's and the pending list's
+
+void renderFields(uint32 fields)
+{
+    gFrameFields = fields;
+}
 static bool gListResume;        // and the item textures leave the cache with it
 static int32_t gBias;           // the frame plan's, from the frames before (frame.h frameRun)
 #define BIAS_MAX    500000      // cycles: past what the plan can move, it would only take long to come back
@@ -2924,6 +2942,7 @@ static void listUpload()
         vdp1OpeningPolygonNext();
     }
     planeListPlot(vdp1Plots() + 1);
+    vdp1Fields(gListFields);
     vdp1Plot();
     gListPending = false;
 
@@ -2946,7 +2965,9 @@ static void listUploadWaiting()
 {
     uint32 waitStart = timerTicks();
     traceBeginAt(TRACE_MASTER, waitStart, TR_VDP1_WAIT);
-    vdp1WaitDrawn();
+    while (!vdp1Drawn()) {
+        readoutIdle();
+    }
     uint32 waitEnd = timerTicks();
     gStats.waitTicks += (waitEnd - waitStart) & 0xFFFF;
     traceEndAt(TRACE_MASTER, waitEnd, TR_VDP1_WAIT);
@@ -3283,6 +3304,7 @@ void flush_c()
     // the inventory's frames and the one after go up at once, as the cache
     // changes hands; the scene to go behind it too, held till it's copied
     gListPending = true;
+    gListFields = gFrameFields;
     planeListMade();
     if (gCapture) {
         vdp1Hold();

@@ -132,6 +132,7 @@ const char* const STR_EN[STR_MAX] = { ""
     , "Simple Items"
     , "Resolution"
     , "Aspect Ratio"
+    , "Frame Cap"
     , STR_SCALE
 // sound options
     , "Set Volumes"

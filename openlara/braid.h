@@ -327,13 +327,10 @@ void braidDraw(const ItemObj* item, const ExtraInfoLara* extra)
 #ifdef PAL_BLEND
     // she is drawn between two ticks, and it with her
     vec3i between[BRAID_SEGMENTS + 1];
-    const int32 fifths = gTweenOn ? tweenFifths(item) : 5;
-    if (fifths != 5)
+    if (gTweenOn)
     {
-        for (int32 i = 0; i <= BRAID_SEGMENTS; i++)
-        {
-            const vec3i d = h.pos[i] - h.old[i];
-            between[i] = _vec3i(h.old[i].x + d.x * fifths / 5, h.old[i].y + d.y * fifths / 5, h.old[i].z + d.z * fifths / 5);
+        for (int32 i = 0; i <= BRAID_SEGMENTS; i++) {
+            between[i] = tweenPoint(item, h.old[i], h.pos[i]);
         }
         at = between;
     }
