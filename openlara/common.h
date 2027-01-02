@@ -1787,7 +1787,7 @@ struct ExtraInfoEnemy
 };
 
 #define ENEMIES_EXTRA_BYTES (((MAX_ENEMIES * sizeof(ExtraInfoEnemy)) + 15) & ~15u)
-#define LOW_CODE_BYTES      0x1A00              // saturn.ld LWCODE
+#define LOW_CODE_BYTES      0x2F00              // saturn.ld LWCODE
 #ifdef FMV_PS1
 #define VIDEO_CODE_BYTES    0x2E00              // the video player's code while none plays (saturn/fmv.cpp)
 #else

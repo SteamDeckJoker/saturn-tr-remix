@@ -9,24 +9,29 @@
 #define SHAFT_MODE 2
 #endif
 
+// All of it waits and runs in low work RAM: Tihocan's tomb has no high work RAM left for it.
+#define SHAFT_CODE __attribute__((noinline, section(".lowcode")))
+#define SHAFT_DATA __attribute__((section(".lowcode.data")))
+#define SHAFT_CONST __attribute__((section(".lowcode.const")))
+
 #if SHAFT_MODE
 struct ShaftInfo
 {
     int32 level, x0, x1, z0, z1, top, length;
     uint8 begin[4], spread[4], rooms[6];
 };
-static const ShaftInfo kShafts[] = {
+SHAFT_CONST static const ShaftInfo kShafts[] = {
 #include "light_places.h"
 };
-enum { SHAFT_ROWS = 2, SHAFT_RAYS_MAX = 5, SHAFT_TABLES = 256, SHAFT_NEAR = 900 };
+enum { SHAFT_TABLES = 128, SHAFT_NEAR = 900 };
 // a ray: its edges across the side (of 64), how far down it goes (of 64), how bright
 struct Ray { uint8 from, to, down, light; };
 #if SHAFT_MODE == 1 || SHAFT_MODE == 4       // the side whole
 #define SHAFT_TAPER 0
-static const Ray kRays[] = { { 0, 64, 44, 64 } };
+SHAFT_CONST static const Ray kRays[] = { { 0, 64, 44, 64 } };
 #else
 #define SHAFT_TAPER 6
-static const Ray kRays[] = { { 1, 12, 34, 50 }, { 17, 25, 46, 64 }, { 31, 44, 36, 56 }, { 48, 55, 48, 64 }, { 57, 63, 30, 48 } };
+SHAFT_CONST static const Ray kRays[] = { { 2, 14, 36, 50 }, { 20, 29, 46, 64 }, { 35, 47, 38, 56 }, { 53, 61, 46, 64 } };
 #endif
 #if SHAFT_MODE == 3
 #define SHAFT_HOW   0x4100  // half transparent in the mesh
@@ -36,12 +41,12 @@ static const Ray kRays[] = { { 1, 12, 34, 50 }, { 17, 25, 46, 64 }, { 31, 44, 36
 #define SHAFT_HOW   0x4000
 #endif
 
-uint16 gShaftTables[SHAFT_TABLES * 4] __attribute__((aligned(16)));
+SHAFT_DATA uint16 gShaftTables[SHAFT_TABLES * 4] __attribute__((aligned(16))) = {};
 static uint32 gShaftTable, gShaftSeen, gShaftLevel = ~0u;
 static const ShaftInfo* gShaftFirst;
 static int32 gShaftCount;
 
-void shaftSeen(int32 room)
+SHAFT_CODE void shaftSeen(int32 room)
 {
     if (gShaftLevel != uint32(gLevelID))
     {
@@ -62,7 +67,7 @@ void shaftSeen(int32 room)
     }
 }
 
-static vec3i shaftView(int32 x, int32 y, int32 z)
+SHAFT_CODE static vec3i shaftView(int32 x, int32 y, int32 z)
 {
     const int32 dx = x - gCameraViewPos.x, dy = y - gCameraViewPos.y, dz = z - gCameraViewPos.z;
     const int16* m = gViewRotation;
@@ -77,7 +82,7 @@ static inline int32 shaftOut(const ShaftInfo &s, int32 i, int32 y)
 }
 
 // the corner between sides i - 1 and i, y under the rim
-static vec3i shaftCorner(const ShaftInfo &s, int32 i, int32 y)
+SHAFT_CODE static vec3i shaftCorner(const ShaftInfo &s, int32 i, int32 y)
 {
     i &= 3;
     return shaftView(i == 0 || i == 3 ? s.x0 - shaftOut(s, 3, y) : s.x1 + shaftOut(s, 1, y), s.top + y,
@@ -94,9 +99,9 @@ static inline uint16 shaftColor(int32 light, int32 bright)
 }
 
 // each opening's, by the picture behind it
-static const uint8 kBright[] = { 7, 7, 6, 6, 0, 0, 4, 4, 4, 4, 4, 4,  3, 3, 3, 3, 3, 3, 3,  3, 0, 3, 0 };
+SHAFT_CONST static const uint8 kBright[] = { 7, 7, 6, 6, 0, 0, 4, 4, 4, 4, 4, 4,  3, 3, 3, 3, 3, 3, 3,  3, 0, 3, 0 };
 
-static void shaftSide(const ShaftInfo &s, int32 i, int32 near)
+SHAFT_CODE static void shaftSide(const ShaftInfo &s, int32 i, int32 near)
 {
     const int32 bright = uint32(&s - kShafts) < sizeof(kBright) ? kBright[&s - kShafts] : 0;
     const int32 begin = s.begin[i] * 64, reach = s.length - begin;
@@ -104,15 +109,17 @@ static void shaftSide(const ShaftInfo &s, int32 i, int32 near)
     const vec3i d = shaftCorner(s, i, s.length), c = shaftCorner(s, i + 1, s.length);
     if (reach <= 0 || (a.z < 256 && b.z < 256 && c.z < 256 && d.z < 256))
         return;
+    // one piece a ray; close by two, so that what passes the camera doesn't take the whole ray with it
+    const int32 rows = a.z > 1024 && b.z > 1024 && c.z > 1024 && d.z > 1024 ? 1 : 2, shift = (rows - 1) * 2;
     for (uint32 n = 0; n < sizeof(kRays) / sizeof(kRays[0]); n++)
     {
         const Ray &ray = kRays[n];
         int32 left = 0, right = 0, depth = 0;
         bool good = false;
-        for (int32 row = 0; row <= SHAFT_ROWS; row++)
+        for (int32 row = 0; row <= rows; row++)
         {
-            const int32 t = ray.down * row / SHAFT_ROWS;
-            const int32 less = SHAFT_TAPER * (ray.to - ray.from) * row / (SHAFT_ROWS * 16);   // narrower further down
+            const int32 t = ray.down * row >> (rows - 1);
+            const int32 less = SHAFT_TAPER * (ray.to - ray.from) * row >> (3 + rows);   // narrower further down
             const int32 from = ray.from + less, to = ray.to - less;
             #define ALONG(e, k) (((a.k * (64 - e) + b.k * e) >> 6) * (64 - t) + ((d.k * (64 - e) + c.k * e) >> 6) * t >> 6)
             const int32 z0 = ALONG(from, z), z1 = ALONG(to, z);
@@ -137,11 +144,11 @@ static void shaftSide(const ShaftInfo &s, int32 i, int32 near)
                 {
                     const uint32 at = gShaftTable++ & (SHAFT_TABLES - 1);
                     const int32 light = ray.light * near >> 6;
-                    const int32 p = SHAFT_ROWS - row + 1, q = SHAFT_ROWS - row;
+                    const int32 p = rows - row + 1, q = rows - row;
                     uint16* table = (uint16*)(uint32(gShaftTables + at * 4) | 0x20000000);
                     // VDP1 draws lines from side A-D to side B-C: along the ray, so few and long ones
-                    table[0] = table[3] = shaftColor(light * p * p / (SHAFT_ROWS * SHAFT_ROWS), bright);
-                    table[1] = table[2] = shaftColor(light * q * q / (SHAFT_ROWS * SHAFT_ROWS), bright);
+                    table[0] = table[3] = shaftColor(light * p * p >> shift, bright);
+                    table[1] = table[2] = shaftColor(light * q * q >> shift, bright);
                     renderShaftQuad(SHAFT_HOW | at, left, l, r, right, (depth + z0 + z1) >> 2);
                 }
             }
@@ -153,7 +160,7 @@ static void shaftSide(const ShaftInfo &s, int32 i, int32 near)
     }
 }
 
-void shaftFlush()
+SHAFT_CODE void shaftFlush()
 {
     const uint32 seen = gShaftSeen;
     gShaftSeen = 0;
