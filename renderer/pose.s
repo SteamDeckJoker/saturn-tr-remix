@@ -1164,12 +1164,13 @@ _poseLightAsm:
     bt      .Ldynamic
     mov.l   .L4096, r1
     .ifdef PICKUP_3D
-    ! 1 .. 31, which no model of the levels has: on from 255, 4096 + 32 each (render.cpp PICKUP_LIGHT)
+    ! 1 .. 31, which no model of the levels has: on from 255, 4096 + 64 each (render.cpp PICKUP_LIGHT)
     mov     r4, r0
     shlr8   r0
     shlr2   r0
     tst     r0, r0
     bf      1f
+    add     r4, r4
     add     r1, r4
     add     r1, r4
 1:
