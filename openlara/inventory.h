@@ -161,6 +161,13 @@ void progressGraphics();    // game.h (not in common.h: the packer reads that, a
 void renderGlow(int32 x, int32 y, int32 width, int32 height, int32 glow, int32 z);
 void renderGlowEdge(int32 x, int32 y, int32 width, int32 height, int32 glow, int32 z);
 
+// Its seldom run code, in the low work RAM (saturn/saturn.ld .lowcode): the high has none to spare
+#ifdef __SATURN__
+#define INVENTORY_LOW   __attribute__((section(".lowcode"), noinline))
+#else
+#define INVENTORY_LOW
+#endif
+
 struct Inventory
 {
     InvSlot useSlot;
@@ -1096,7 +1103,7 @@ struct Inventory
     }
 
     // each line where retail prints it (y from the top)
-    void drawBackup()
+    INVENTORY_LOW void drawBackup()
     {
         switch (backupPage)
         {
@@ -1631,11 +1638,15 @@ struct Inventory
             } else if (opt.str == STR_REVERBERATION) {
                 opt.value = gReverb ^= 1;
                 gGraphicsChanged |= GRAPHICS_REVERB;
+            } else if (opt.str == STR_OPT_FRAME_CAP) {
+                opt.value = gFps60 ^= 1;
+                gGraphicsChanged |= GRAPHICS_FPS60;
+            } else if (opt.str == STR_OPT_DETAIL_FPS) {
+                opt.value = gShowFps ^= 1;
+                gGraphicsChanged |= GRAPHICS_READOUT;
 #ifdef DEBUG_ROWS
             } else if (opt.str == STR_OPT_INVINCIBLE) {
                 opt.value = gInvincible ^= 1;
-            } else if (opt.str == STR_OPT_DETAIL_FPS) {
-                opt.value = gShowFps ^= 1;
 #endif
             } else {
                 opt.value = gShadowsOriginal ^= 1;
@@ -1993,7 +2004,7 @@ struct Inventory
         }
     }
 
-    void initOptions()
+    INVENTORY_LOW void initOptions()
     {
         optionsCount = 0;
         optionIndex = 0;
@@ -2018,6 +2029,12 @@ struct Inventory
                 }
                 optionsHeight += 18;
                 OPTION(OPT_VALUE, STR_OPT_ASPECT, gWidescreen);
+                if (!gPal) {
+                    optionsHeight += 18;
+                    OPTION(OPT_VALUE, STR_OPT_FRAME_CAP, gFps60);
+                }
+                optionsHeight += 18;
+                OPTION(OPT_VALUE, STR_OPT_DETAIL_FPS, gShowFps);
                 optionsHeight += 18;
                 OPTION(OPT_VALUE, STR_REVERBERATION, gReverb);
                 optionsHeight += 18;
@@ -2030,7 +2047,6 @@ struct Inventory
                 OPTION(OPT_VALUE, STR_OPT_DETAIL_APPEARANCE, gLara2Wanted);
 #ifdef DEBUG_ROWS
                 OPTION_SWITCH(STR_OPT_INVINCIBLE, gInvincible);
-                OPTION_SWITCH(STR_OPT_DETAIL_FPS, gShowFps);
 #endif
                 loadNote();
                 break;
@@ -2044,7 +2060,7 @@ struct Inventory
     // over, so that the passport is just seen under it (the scene, VDP2's,
     // isn't), the heading, a mark where there are more rows above or below,
     // and the rows, the chosen one lit.
-    void drawList()
+    INVENTORY_LOW void drawList()
     {
         listFirst = X_CLAMP(listFirst, optionIndex - (LIST_ROWS - 1), optionIndex);
 
@@ -2084,6 +2100,8 @@ struct Inventory
             case STR_OPT_DETAIL_SHADOWS:    return opt.value ? "Original" : "Mesh";
             case STR_OPT_RESOLUTION:        return opt.value ? "240p" : "Original 224p";
             case STR_OPT_ASPECT:            return opt.value ? "16:9" : "4:3";
+            case STR_OPT_FRAME_CAP:        return opt.value ? "60 fps" : "30 fps";
+            case STR_OPT_DETAIL_FPS:
             case STR_REVERBERATION:         return STR[opt.value ? STR_ON : STR_OFF];
             case STR_OPT_DETAIL_VISUAL:     return VISUAL[opt.value];
             case STR_OPT_DETAIL_APPEARANCE: return opt.value ? "Tomb Raider II" : "Tomb Raider";

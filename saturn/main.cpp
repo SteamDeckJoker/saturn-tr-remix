@@ -7,6 +7,7 @@
 #include "fmv.h"
 #include "hw.h"
 #include "input.h"
+#include "readout.h"
 #include "render.h"
 #include "screen.h"
 #include "slave.h"
@@ -345,12 +346,47 @@ static bool gNextHanded;        // the master's: the slave updates the next fram
 static bool gNextDone;          // the master's: this frame's update is the slave's
 static uint32 gNextRan;         // uncached: the slave ran it
 static uint32 gNextTick;        // the tick the updates have run to, at times one past the clock's
+static uint32 gNextTook;        // uncached: the slave's update, FRT ticks
+
+#ifdef PAL_BLEND
+// The Graphics item's Frame Cap at 60: in play each frame starts as soon as the one before it is done, a field after it
+// at the least, and comes on as soon as VDP1 has drawn it. The game keeps its 30 ticks a second of two fields. A frame
+// is given the field it is to show, and runs the ticks there are up to it: an odd field is drawn at its tick, with none
+// to run if the frame before ran it; an even one halfway from the tick before (tween.h). Fields and not ticks going by
+// from frame to frame, motion is even at whatever rate comes of it.
+static bool gNextFree;          // the master's: the frame handed on is such a one
+static uint32 gNextField;       // uncached: its field; 0: the cap is 30, or it isn't play
+static uint32 gNextRun;         // uncached: the ticks the slave ran for it
+
+// The ticks to run for the frame that shows field, and how it is drawn.
+static int32 freeTicks(uint32 field)
+{
+    const uint32 tick = field >> 1;
+    int32 delta = int32(tick - gNextTick);
+    if (delta <= 0)
+    {
+        tweenSet(1, 1);
+        return 0;
+    }
+#ifdef TICK_REPLAY
+    delta = 1;
+#endif
+    gNextTick = tick;       // more than a frame runs at most: the rest is dropped
+    if (field & 1) {
+        tweenSet(1, 1);
+    } else {
+        tweenSet(1, 2);
+    }
+    return X_MIN(delta, MAX_UPDATE_FRAMES);
+}
+#endif
 #ifdef REPLAY_SAMPLES
 static bool gNextFast;          // the master's: ticks run alone, no frames drawn
 #endif
 
 static void nextFrame()
 {
+    const uint32 from = timerTicks();
     cachePurge();       // the game as the master left it
     traceBegin(TRACE_SLAVE, TR_SLAVE_UPDATE);
     int32 delta = 1;
@@ -360,12 +396,19 @@ static void nextFrame()
     if (*uncached(&gReplayLive))
 #endif
 #endif
+#ifdef PAL_BLEND
+    const uint32 field = *uncached(&gNextField);
+#else
+    const uint32 field = 0;
+#endif
 #if !defined(TICK_REPLAY) || defined(REPLAY_TAKEOVER)
     {
         flyInput();
 #ifdef HW_LOG
         keys = debugGameKeys(keys);
 #endif
+        if (!field)
+        {
         // The clock is read partway through a frame, so two frames can read the
         // same tick, or skip one. Each still runs a tick at least; one run ahead
         // of the clock is taken off the next frame's.
@@ -378,8 +421,20 @@ static void nextFrame()
         }
 #ifdef PAL_BLEND
         // the frame's own time is 6/5 of its pairs: so far from the tick before the last to the last
-        tweenSet(gPal ? int32(pairs % 5) + 5 * int32(tick - gNextTick) : 5);
+        if (gPal) {
+            tweenSet(int32(pairs % 5) + 5 * int32(tick - gNextTick), 5);
+        } else {
+            tweenSet(1, 1);
+        }
 #endif
+        }
+    }
+#endif
+#ifdef PAL_BLEND
+    if (field)
+    {
+        delta = freeTicks(field);
+        *uncached(&gNextRun) = delta;
     }
 #endif
     gameUpdateItems(delta);
@@ -393,6 +448,7 @@ static void nextFrame()
         renderWalkAheadSeen(players[0]->extraL->camera.view.room);
         traceEnd(TRACE_SLAVE, TR_SLAVE_WALK);
     }
+    *uncached(&gNextTook) = (timerTicks() - from) & 0xFFFF;
     *uncached(&gNextRan) = 1;
 }
 
@@ -760,7 +816,7 @@ static void frameUpdate(int32 delta, uint32 tick)
     uint32 starts = gLevelStarts;
 #ifdef PAL_BLEND
     if (!done) {
-        tweenSet(5);
+        tweenSet(1, 1);
     }
 #endif
     gameUpdate(delta, !done);
@@ -776,9 +832,12 @@ static void frameUpdate(int32 delta, uint32 tick)
     }
     levelCommit();
 #ifdef TICK_REPLAY
-    replayRecord(gReplayRing[gReplayTick & 63], gReplayTick);
-    gReplayNext = gReplayTick + 1;
-    gReplaySlave = gReplayMaster;   // its tick is past the master's: the pairs a window keeps
+    if (delta)
+    {
+        replayRecord(gReplayRing[gReplayTick & 63], gReplayTick);
+        gReplayNext = gReplayTick + 1;
+        gReplaySlave = gReplayMaster;   // its tick is past the master's: the pairs a window keeps
+    }
 #endif
 #ifdef REPLAY_SAMPLES
     gNextHanded = gameInPlay() && !gNextFast;
@@ -788,6 +847,16 @@ static void frameUpdate(int32 delta, uint32 tick)
     if (gNextHanded && !done) {
         gNextTick = tick;
     }
+#ifdef PAL_BLEND
+    static uint32 last;     // the last frame's field
+    gNextFree = gNextHanded && gFps60 && !gPal && tweenReady();
+    if (gNextFree)
+    {
+        const uint32 field = gVblankCount + 1;
+        last = int32(field - last) > 0 || last - field > 1 ? field : last + 1;      // at most two fields ahead
+    }
+    *uncached(&gNextField) = gNextFree ? last : 0;
+#endif
     renderNextWork(gNextHanded ? nextFrame : nullptr);
 }
 
@@ -875,6 +944,12 @@ int main()
         // (pairTicks): wait for the next one. The pads
         // are read from an interrupt, so a slow frame doesn't wait for theirs.
         uint32 tick;
+#ifdef PAL_BLEND
+        const bool free = gNextHanded && gNextFree;
+        static uint32 freeFrom;     // the field the next free frame may start in
+#else
+        const bool free = false;
+#endif
 #ifdef REPLAY_SAMPLES
         const bool fast = replayFast();
         gNextFast = fast;
@@ -890,15 +965,35 @@ int main()
         }
         else
 #endif
+#ifdef PAL_BLEND
+        if (free)
+        {
+            while (int32(gVblankCount - freeFrom) < 0)
+            {
+                renderPoll();
+                readoutIdle();
+            }
+            tick = (gVblankCount - tickDelay) >> 1;
+        }
+        else
+#endif
         {
             if (renderTickSlip()) {
                 tickDelay++;
             }
             while ((tick = (gVblankCount - tickDelay) >> 1) == lastTick) {
                 renderPoll();
+                readoutIdle();
             }
             renderTickCame();
         }
+#ifdef PAL_BLEND
+        {
+            // one that was late may have the next start in the same field, to be back in time
+            const uint32 now = gVblankCount;
+            freeFrom = free && now != freeFrom ? now : now + 1;
+        }
+#endif
 
 #ifdef TICK_REPLAY
         int32 delta = 1;
@@ -947,6 +1042,17 @@ int main()
         traceEndAt(TRACE_MASTER, t0, TR_TICK_WAIT);
         traceBeginAt(TRACE_MASTER, t0, TR_UPDATE);
         uint32 waited = nextFrameWait();
+#ifdef PAL_BLEND
+        if (free)
+        {
+            if (gNextDone) {
+                delta = *uncached(&gNextRun);
+            } else {
+                delta = freeTicks(gVblankCount);
+            }
+        }
+#endif
+        readoutFrame(*uncached(&gNextTook));
 #ifdef PERF_SOAK
         waitedLast = waited;
 #endif
@@ -988,7 +1094,7 @@ int main()
             lastTick = (gVblankCount - tickDelay) >> 1;    // see frameUpdate
         }
 #ifdef TICK_REPLAY
-        gReplayTick++;
+        gReplayTick += delta != 0;
 #ifdef SAMPLE_HEARTBEAT
         // a hang's place on the Saturn: the row stops where the loop does
         if (gReplayTick % 10 == 0)
@@ -1031,6 +1137,9 @@ int main()
         }
 #endif
         // the Graphics item's Resolution; a PAL Saturn has none, its choice only kept in the save
+#ifdef PAL_BLEND
+        renderFields(free ? 1 : 2);
+#endif
         renderLines(gPal ? SCREEN_LINES_PAL : gResolutionTall ? SCREEN_LINES_TALL : SCREEN_LINES_LOW);
         uint32 t1 = timerTicks();
         traceEndAt(TRACE_MASTER, t1, TR_UPDATE);
@@ -1042,6 +1151,7 @@ int main()
 
         gStats.updateTicks = ((t1 - t0) & 0xFFFF) - waited;
         gStats.renderTicks = (t2 - t1) & 0xFFFF;
+        readoutTook(gStats.updateTicks + gStats.renderTicks);
         gStats.frames++;
 #ifdef HW_LOG
         debugFrameDone();

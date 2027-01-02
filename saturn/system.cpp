@@ -141,7 +141,11 @@ extern "C" void spriteEndEntry();
 extern "C" void dspEndEntry();
 extern "C" void fogDmaEntry();
 
-#define MIN_FIELDS_SHOWN    2
+// A frame stays on screen so many fields at least, as the one to follow it asks (vdp1Fields): two, or 60 fps' one.
+#define FIELDS_SHOWN    2
+static uint8_t gFieldsNext = FIELDS_SHOWN;              // the next vdp1Plot's
+static volatile uint8_t gFieldsQueued = FIELDS_SHOWN;   // the queued plot's
+static volatile uint8_t gFieldsLeast = FIELDS_SHOWN;    // the one's drawing or last drawn
 
 // The last list's frame buffers changed, the buffer on screen erased if sweep
 // and the erase is on. The write to VDP1 waits for an SCU DMA on the bus (a list's
@@ -170,7 +174,7 @@ static void changeAsk(bool sweep)
 // ... if it has been on screen long enough.
 static void changeRequest(bool sweep)
 {
-    if (gFieldsShown >= MIN_FIELDS_SHOWN) {
+    if (gFieldsShown >= gFieldsLeast) {
         changeAsk(sweep);
     }
 }
@@ -248,8 +252,9 @@ static void waitDisplayStart()
 
 // From the vblank-out interrupt or the master's flush: lane is the trace's. A
 // plot before the change would draw into the buffer going on screen.
-static void plotStart(int32_t lane, bool hold)
+static void plotStart(int32_t lane, bool hold, uint8_t fields)
 {
+    gFieldsLeast = fields;
     while (vdp2Line() < PLOT_FIRST_LINE);
     if (gOpeningNext)
     {
@@ -302,7 +307,7 @@ extern "C" void vblankOutHandler()
     {
         waitDisplayStart();
         gPlotQueued = false;
-        plotStart(TRACE_IRQ, gHoldQueued);
+        plotStart(TRACE_IRQ, gHoldQueued, gFieldsQueued);
     }
 
     if (changed && gOnShown) {
@@ -406,7 +411,7 @@ extern "C" void spriteEndHandler()
             if (changeTell()) {
                 nextFrameTell();
             }
-        } else if (gEraseFrames && gFieldsShown + 1 >= MIN_FIELDS_SHOWN && vdp2Line() < uint32_t(SCREEN_HEIGHT)) {
+        } else if (gEraseFrames && gFieldsShown + 1 >= gFieldsLeast && vdp2Line() < uint32_t(SCREEN_HEIGHT)) {
             changeAsk(true);
         }
     }
@@ -470,15 +475,23 @@ void vdp1Plot()
     gPlotsAsked++;
     bool hold = gHoldNext;
     gHoldNext = false;
+    const uint8_t fields = gFieldsNext;
+    gFieldsNext = FIELDS_SHOWN;
     if (gVdp1State == VDP1_IDLE)
     {
-        plotStart(TRACE_MASTER, hold);
+        plotStart(TRACE_MASTER, hold, fields);
     }
     else
     {
+        gFieldsQueued = fields;
         gHoldQueued = hold;
         gPlotQueued = true;
     }
+}
+
+void vdp1Fields(uint32_t fields)
+{
+    gFieldsNext = uint8_t(fields);
 }
 
 void vdp1OnNextFrame(void (*fn)())

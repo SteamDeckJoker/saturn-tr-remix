@@ -118,6 +118,8 @@ void vdp1WaitIdle();
 void vdp1WaitDrawn();
 bool vdp1Drawn();   // what vdp1WaitDrawn waits for
 void vdp1Plot();
+// The next vdp1Plot's frame comes on once the one before it has been on screen so many fields, 2 if not asked.
+void vdp1Fields(uint32_t fields);
 
 // The colour VDP2 shows where no layer and no VDP1 pixel is drawn (the
 // transparent clear and void fills): black.

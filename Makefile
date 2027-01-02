@@ -115,6 +115,15 @@ endif
 ifdef START_TALL
 CFLAGS  += -DSTART_TALL=$(START_TALL)     # testing: the Resolution choice at the start, 1 the 240 lines
 endif
+ifdef START_FPS60
+CFLAGS  += -DSTART_FPS60=$(START_FPS60)   # testing: the Frame Cap choice at the start, 0 30 fps
+endif
+ifdef START_AUTO
+CFLAGS  += -DSTART_AUTO=$(START_AUTO)     # testing: Targeting at the start, 0 Manual Change
+endif
+ifdef START_READOUT
+CFLAGS  += -DSTART_READOUT=$(START_READOUT)   # testing: Show FPS at the start, 1 on
+endif
 ifdef START_REVERB
 CFLAGS  += -DSTART_REVERB=$(START_REVERB) # testing: the Reverberation choice at the start, 0 off
 endif

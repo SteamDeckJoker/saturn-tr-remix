@@ -1,4 +1,4 @@
-// Even motion on a PAL Saturn: see tween.h.
+// Frames between the ticks, a PAL Saturn's and 60 fps': see tween.h.
 #ifdef PAL_BLEND
 #include "types.h"
 #include "common.h"
@@ -10,6 +10,7 @@ extern Lara* players[MAX_PLAYERS];
 #define TWEEN_CODE  __attribute__((noinline, section(".itemsight")))
 #define CUT_PLACE   640     // what goes further in a tick is put there, not moved: drawn where it is
 #define CUT_ANGLE   0x1800
+#define TWEEN_LOW_KEPT  (8 * 1024)  // left for the rooms' changeable sectors (gameLoadLevel)
 #define CUT_ANIM    180     // a new animation with a move of its own (a climb's end): place and pose go together
 
 struct TweenNote
@@ -23,20 +24,25 @@ struct TweenNote
 bool gTweenOn;
 static TweenNote* gNotes;
 static uint16 gNoteTick;
-static int32 gFifths = 5;
+static int32 gPart = 5, gParts = 5;     // the frame is drawn this far of the way, in parts of it: fifths, or halves
 static struct { vec3s head, torso, armR, armL; } gLaraNote;
 static struct { vec3i pos; int16 angleX, angleY; Room* room; } gViewNote;
 static struct { Location view; vec3s angle; int32 shift; bool held; } gViewOwn;
 
+static inline int32 partOf(int32 d)
+{
+    return gParts == 2 ? d * gPart >> 1 : d * gPart / 5;
+}
+
 static inline int32 between(int32 a, int32 b)
 {
-    return a + (b - a) * gFifths / 5;
+    return a + partOf(b - a);
 }
 
 static inline int16 turned(int16 a, int16 b)
 {
     const int32 d = int16(b - a);
-    return abs(d) > CUT_ANGLE ? b : int16(a + d * gFifths / 5);
+    return abs(d) > CUT_ANGLE ? b : int16(a + partOf(d));
 }
 
 static void turn(vec3s &out, const vec3s &a, const vec3s &b)
@@ -53,19 +59,39 @@ static int32 farthest(const vec3i &a, const vec3i &b)
 
 TWEEN_CODE void tweenLevel()
 {
-    gNotes = gPal ? (TweenNote*)osLowAlloc(MAX_ITEMS * sizeof(TweenNote)) : nullptr;
+    // (at 60 Hz only 60 fps needs them: a level without the room stays at 30)
+    const uint32 bytes = MAX_ITEMS * sizeof(TweenNote);
+    gNotes = gPal || osLowLeft() >= bytes + TWEEN_LOW_KEPT ? (TweenNote*)osLowAlloc(bytes) : nullptr;
     if (gNotes) {
         memset(gNotes, 0, MAX_ITEMS * sizeof(TweenNote));
     }
     gNoteTick = 0;
     gTweenOn = false;
-    gFifths = 5;
+    gPart = gParts = 5;
     gViewOwn.held = false;
 }
 
-TWEEN_CODE void tweenSet(int32 fifths)
+TWEEN_CODE void tweenSet(int32 part, int32 parts)
 {
-    gFifths = X_CLAMP(fifths, 0, 5);
+    gParts = parts;
+    gPart = X_CLAMP(part, 0, parts);
+}
+
+bool tweenReady()
+{
+    return gNotes != nullptr;
+}
+
+TWEEN_CODE void tweenSame()
+{
+    const bool held = gViewOwn.held;
+    tweenBegin();
+    if (!held)
+        return;
+    const Camera &camera = playersExtra[0].camera;
+    vec3i pos = camera.view.pos;
+    pos.y += camera.shift;
+    cameraView(pos, camera.angle.x, camera.angle.y);
 }
 
 TWEEN_CODE void tweenBegin()
@@ -92,7 +118,7 @@ static void noteItem(const ItemObj* item)
 
 TWEEN_CODE void tweenNote()
 {
-    if (!gNotes || !players[0])
+    if (!gNotes || gPart == gParts || !players[0])
         return;
     if (!++gNoteTick) {
         gNoteTick = 1;
@@ -117,7 +143,7 @@ TWEEN_CODE void tweenNote()
 
 TWEEN_CODE void tweenView()
 {
-    if (!gNotes || gFifths == 5 || !players[0])
+    if (!gNotes || gPart == gParts || !players[0])
         return;
     gTweenOn = true;
     Camera &camera = playersExtra[0].camera;
@@ -162,12 +188,20 @@ static const TweenNote* noteOf(uint32 index, bool &nearest)
     return &n;
 }
 
-TWEEN_CODE int32 tweenFifths(const ItemObj* item)
+// The nearer of the two ticks is the last.
+static inline bool lastNearer()
+{
+    return gPart * 2 >= gParts;
+}
+
+TWEEN_CODE vec3i tweenPoint(const ItemObj* item, const vec3i &was, const vec3i &now)
 {
     bool nearest;
     if (!noteOf(uint32(item - items), nearest))
-        return 5;
-    return !nearest ? gFifths : gFifths > 2 ? 5 : 0;
+        return now;
+    if (nearest)
+        return lastNearer() ? now : was;
+    return _vec3i(between(was.x, now.x), between(was.y, now.y), between(was.z, now.z));
 }
 
 TWEEN_CODE void tweenItem(render::ItemRecord &record)
@@ -181,7 +215,7 @@ TWEEN_CODE void tweenItem(render::ItemRecord &record)
     vec3s angle;
     if (nearest)
     {
-        if (gFifths > 2)
+        if (lastNearer())
             return;
         pos = n->pos;
         angle = n->angle;
@@ -219,19 +253,19 @@ TWEEN_CODE void tweenPose(render::PoseItem &pose)
         TURN(pose.arms[1].angle, gLaraNote.armL, extra.armL.angle);
         #undef TURN
     }
-    // the animation's frame in fifths: between the two ticks' in one animation, the nearer's else
+    // the animation's frame in parts: between the two ticks' in one animation, the nearer's else
     const int32 step = int32(item.frameIndex) - int32(n->frame);
     uint32 animIndex = item.animIndex;
-    int32 fifths = item.frameIndex * 5;
+    int32 parts = item.frameIndex * gParts;
     if (n->anim == animIndex && step > 0 && step <= 4) {
-        fifths = n->frame * 5 + step * gFifths;
+        parts = n->frame * gParts + step * gPart;
     }
     else if (n->anim != animIndex || step)
     {
-        if (gFifths > 2)
+        if (lastNearer())
             return;     // as it is
         animIndex = n->anim;
-        fifths = n->frame * 5;
+        parts = n->frame * gParts;
     }
     else
         return;
@@ -245,15 +279,15 @@ TWEEN_CODE void tweenPose(render::PoseItem &pose)
         pose.frameRate = 1;
         return;
     }
-    int32 rate = anim.frameRate * 5;
-    const int32 at = fifths - anim.frameBegin * 5;
+    int32 rate = anim.frameRate * gParts;
+    const int32 at = parts - anim.frameBegin * gParts;
     const int32 key = at / rate;
     int32 delta = at - key * rate;
     pose.frameA = first + key * size;
     pose.frameB = pose.frameA + size;
     if (delta)
     {
-        const int32 past = (key + 1) * rate - anim.frameEnd * 5;    // cut short past the end, as getFrames
+        const int32 past = (key + 1) * rate - anim.frameEnd * gParts;    // cut short past the end, as getFrames
         if (past > 0) {
             rate = X_MAX(rate - past, 1);
         }
