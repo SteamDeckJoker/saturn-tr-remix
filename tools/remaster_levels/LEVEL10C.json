@@ -1,0 +1,49 @@
+{
+ "about": "The Great Pyramid. Andreas' rule: an object of several textures is all old or all new.",
+ "old_pictures": {
+  "water, see-through: the remaster draws it another way": [
+   528,
+   529,
+   531
+  ],
+  "lava, drawn another way there: its pictures are black": [
+   545,
+   616,
+   617,
+   618,
+   619
+  ]
+ },
+ "over": {
+  "611": 545,
+  "612": 545,
+  "613": 545,
+  "614": 545,
+  "615": 545,
+  "647": 545,
+  "653": 545,
+  "596": 0,
+  "598": 0,
+  "601": 0,
+  "602": 0,
+  "620": 0
+ },
+ "swell": {
+  "610": [
+   635,
+   0
+  ],
+  "632": [
+   635,
+   2
+  ],
+  "629": [
+   635,
+   4
+  ]
+ },
+ "holes": [
+  638,
+  639
+ ]
+}

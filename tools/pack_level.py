@@ -2215,8 +2215,13 @@ class TextureTable:
             texels, colors, d = found
             diffs.append(d)
             drawn = remaster_art().get(members[0])
-            if drawn is not None and not transparent and drawn.shape[:2] == texels.shape:
-                texels, colors = texart.kmeans_fit(drawn, np.ones(texels.shape, bool), False, 0)
+            solid = np.ones(texels.shape, bool)
+            if drawn is not None and transparent:       # its own holes, or one that has none although it may
+                solid = drawn[..., 3] >= .5 if drawn.shape[2] == 4 else solid
+                if drawn.shape[2] == 3 and (texels == 0).any():
+                    drawn = None
+            if drawn is not None and drawn.shape[:2] == texels.shape:
+                texels, colors = texart.kmeans_fit(drawn[..., :3], solid, transparent, 0)
                 remastered += members
             colors = [ps1art.lit(c, held) for c in colors]
             pixels = texart.pack_texels(texels)

@@ -33,8 +33,11 @@ EDGE = (23, 25)     # of 31: the snow right beside a print, and off its corners 
 def choices(name):
     """What was chosen for a level, LEVELS/<name>.json, {} without one: here "paw_prints", the pictures of prints in
     the snow (next to invisible at the Saturn's size, so they are the plain "snow" with the PlayStation's prints on
-    it, printed()), and "old_pictures", {why: the pictures that stay the PlayStation's}; the rest is
-    tools/remaster_objects.py's. A thing of several textures is all old or all new."""
+    it, printed()), and "old_pictures", {why: the pictures that stay the PlayStation's}; "instead", {picture: another that
+    shows the same and is drawn for it}; "over", {picture: n}, see-through where the remaster has light or lava behind
+    it: there the PlayStation's picture n shows, or its own for 0; "swell", {picture: [n, how far]}, an animated
+    texture's frames, picture n bulging by so many of its 64 texels; "holes", the pictures whose holes are taken from
+    the remaster too. The rest is tools/remaster_objects.py's. A thing of several textures is all old or all new."""
     path = os.path.join(LEVELS, name + ".json")
     if not os.path.exists(path):
         return {}
@@ -60,7 +63,17 @@ class Phd:
         for _ in range(self.take("I")[0]):
             values = self.take("2H16B")
             self.object_textures.append({"uv": [(values[i + 1], values[i + 3]) for i in range(2, 18, 4)]})
-        self.anim_ranges = []
+        for size in (16, 8, 16, 16):        # sprite textures and sequences, cameras, sound sources
+            self.skip(size)
+        boxes = self.take("I")[0]
+        self.at += boxes * 20
+        self.skip(2)                # overlaps
+        self.at += boxes * 12       # zones
+        words = self.take("%dH" % self.take("I")[0])
+        self.anim_ranges, at = [], 1
+        for _ in range(words[0] if words else 0):
+            self.anim_ranges.append(list(words[at + 1:at + 2 + words[at]]))
+            at += 2 + words[at]
 
     def take(self, form):
         values = struct.unpack_from("<" + form, self.data, self.at)
@@ -105,11 +118,39 @@ def gamma(a):
     return np.where(a <= .0031308, a * 12.92, 1.055 * np.maximum(a, 1e-9) ** (1 / 2.4) - .055)
 
 
-def reduced(path, size=64):
+def reduced(path, size=64, part=None, to=None):
+    """A picture at size x size, or its part (x0, y0, x1, y1 of that size) drawn to (wide, high) texels."""
     from PIL import Image
     a = linear(np.asarray(Image.open(path).convert("RGB")).astype(np.float64) / 255)
     n = a.shape[0] // size
+    if part:
+        x0, y0, x1, y1 = (v * n for v in part)
+        return gamma(drawn_to(a[y0:y1, x0:x1], to)) * 31
     return gamma(a.reshape(size, n, size, n, 3).mean(axis=(1, 3))) * 31
+
+
+def drawn_to(a, to):
+    """a, h x w x channels, brought to (wide, high) by the means of areas."""
+    from PIL import Image
+    return np.stack([np.asarray(Image.fromarray(a[..., c].astype(np.float32)).resize(to, Image.BOX))
+                     for c in range(a.shape[2])], axis=2).astype(np.float64)
+
+
+def cut_out(path, part, to, swell=0):
+    """A part of a picture (x0, y0, x1, y1 of 64) at (wide, high) texels: its colours in linear light times how solid
+    they are, and that. swell: its middle drawn larger by up to so many texels, its edges left where they are."""
+    from PIL import Image
+    a = np.asarray(Image.open(path).convert("RGBA")).astype(np.float64) / 255
+    a = np.concatenate([linear(a[..., :3]) * a[..., 3:], a[..., 3:]], axis=2)
+    size = a.shape[0]
+    if swell:
+        t = (np.arange(size) + .5) / size
+        y, x = np.meshgrid(t, t, indexing="ij")
+        pull = swell / 64 * np.sin(np.pi * x) * np.sin(np.pi * y)
+        at = [np.clip((v - pull * np.sin(2 * np.pi * (v - .5))) * size, 0, size - 1).astype(int) for v in (y, x)]
+        a = a[at[0], at[1]]
+    x0, y0, x1, y1 = (v * size // 64 for v in part)
+    return drawn_to(a[y0:y1, x0:x1], to)
 
 
 def snow_fitted(snow):
@@ -142,24 +183,47 @@ def main():
     chosen = choices(name)
     snow_number, paw_prints = chosen.get("snow"), set(chosen.get("paw_prints", []))
     stay = {n for group in chosen.get("old_pictures", {}).values() for n in group}
+    instead, over, swell = ({int(k): v for k, v in chosen.get(key, {}).items()} for key in ("instead", "over", "swell"))
+    holes, mixed = set(chosen.get("holes", [])), {}
     ps1 = ps1art.faces_there(lvl, psx)
+
+    def of(number):
+        return os.path.join(folder, "TEX", f"{number}.DDS")
+
+    def theirs_at(which):
+        """The PlayStation's picture of an object texture, 0 .. 31."""
+        t = psx.object_textures[which]
+        px0, py0, px1, py1 = ps1art.rect(t)
+        rows = np.frombuffer(psx.tiles[t["tile"]], dtype=np.uint8).reshape(256, 128)[py0:py1]
+        texels = np.stack([rows & 15, rows >> 4], axis=2).reshape(py1 - py0, 256)[:, px0:px1]
+        return texart.to_rgb(psx.cluts[t["clut"]])[texels]
+
     for i, which in sorted(ps1art.faces_there(lvl, pc).items()):
         which = which.most_common(1)[0][0]
         number, t = numbers[which], lvl.room_textures[i]
         x0, y0, x1, y1 = ps1art.rect(pc.object_textures[which])
-        if number is None or (x1 - x0, y1 - y0) != (t["w"] * 2, t["h"] * 2) or i not in ps1:
+        source = instead.get(number, number)
+        path, size = of(source), (t["w"] * 2, t["h"] * 2)
+        if number is None or not os.path.exists(path) or i not in ps1:     # (the remaster's water has no picture)
             print(f"{name}: room texture {i} keeps its own")
             continue
-        if number not in tiles:
-            tiles[number] = reduced(os.path.join(folder, "TEX", f"{number}.DDS"))
-        art[i] = tiles[number][y0 & 63:(y0 & 63) + y1 - y0, x0 & 63:(x0 & 63) + x1 - x0]
-        was = psx.object_textures[ps1[i].most_common(1)[0][0]]
-        px0, py0, px1, py1 = ps1art.rect(was)
-        rows = np.frombuffer(psx.tiles[was["tile"]], dtype=np.uint8).reshape(256, 128)[py0:py1]
-        texels = np.stack([rows & 15, rows >> 4], axis=2).reshape(py1 - py0, 256)[:, px0:px1]
-        was = texart.to_rgb(psx.cluts[was["clut"]])[texels]
+        if source not in tiles:
+            tiles[source] = reduced(path)
+        part = x0 & 63, y0 & 63, (x0 & 63) + x1 - x0, (y0 & 63) + y1 - y0
+        if (x1 - x0, y1 - y0) == size:
+            art[i] = tiles[source][part[1]:part[3], part[0]:part[2]]
+        else:       # 48 or 16 texels wide on the PlayStation, drawn out to the Saturn's 64 or 32
+            art[i] = reduced(path, part=part, to=size)
+        was = theirs_at(ps1[i].most_common(1)[0][0])
+        if number in swell:
+            shown, far = swell[number]
+            art[i] = gamma(cut_out(of(shown), part, size, far)[..., :3]) * 31
+        elif number in over or number in holes:
+            mixed[i] = (number, cut_out(path, part, size), part, size, was)
         if number in paw_prints | {snow_number}:
             prints[i] = (number, y0 & 63, x0 & 63, was)
+        if i in mixed and number in over:       # (half of it is not the remaster's: no measure of the two)
+            continue
         faces = sum(ps1[i].values())
         ours.append((faces, art[i].reshape(-1, 3).mean(axis=0)))
         theirs.append((faces, was.reshape(-1, 3).mean(axis=0)))
@@ -173,8 +237,30 @@ def main():
     for i, (number, y, x, was) in prints.items():
         part = snow[y:y + was.shape[0], x:x + was.shape[1]]
         art[i] = part if number == snow_number else printed(part, was)
+    whole = {}      # the PlayStation's 64 x 64 textures by picture
+    for i, which in ps1art.faces_there(lvl, pc).items():
+        if i in ps1:
+            number, was = numbers[which.most_common(1)[0][0]], theirs_at(ps1[i].most_common(1)[0][0])
+            if was.size > whole.get(number, was[:0]).size:
+                whole[number] = was
+    for i, (number, a, part, size, was) in mixed.items():
+        solid = a[..., 3:]
+        if number in holes:
+            from scipy import ndimage
+            parts, n = ndimage.label(solid[..., 0] >= .5, np.ones((3, 3)))     # (threads too thin to draw leave specks)
+            kept = (ndimage.sum(parts > 0, parts, range(n + 1)) >= 12)[parts] & (parts > 0)
+            art[i] = np.concatenate([np.clip(gamma(a[..., :3] / np.maximum(solid, 1e-3)) * 31 * gain, 0, 31), kept[..., None]], axis=2)
+            continue
+        if over[number]:
+            behind = whole[over[number]][part[1]:part[3], part[0]:part[2]]
+        else:
+            behind, solid = was, solid ** 3         # a light's own glass hides little of it
+            a = np.concatenate([a[..., :3] / np.maximum(a[..., 3:], 1e-3) * solid, solid], axis=2)
+        behind = behind[np.arange(size[1]) * behind.shape[0] // size[1]][:, np.arange(size[0]) * behind.shape[1] // size[0]]
+        new = linear(np.clip(gamma(a[..., :3]) * gain, 0, 1))
+        art[i] = np.clip(gamma(new + linear(behind / 31) * (1 - solid)) * 31, 0, 31)
     for i in old:
-        del art[i]
+        art.pop(i, None)
     print(f"{name}: room textures kept old by choice: {sorted(old)}")
     print(f"{name}: {len(art)} of {len(lvl.room_textures)} room textures, {len(tiles)} pictures; channels x {gain.round(3)}")
     np.savez_compressed(out, **{str(i): a.astype(np.float32) for i, a in art.items()})
