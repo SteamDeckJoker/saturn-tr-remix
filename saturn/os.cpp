@@ -12,6 +12,7 @@
 #include "plane.h"
 #include "render.h"
 #include "screen.h"
+#include "slave.h"
 #include "sound.h"
 #include "trace.h"
 #include "vram.h"
@@ -20,7 +21,8 @@
 // its texture set, then what the game asks for (osLowAlloc), under the save
 // library's work area (common.h).
 #define LEVEL_ADDR  ((uint8*)0x00200000)
-#define LEVEL_MAX   (LOW_LEVEL_TOP - uint32(LEVEL_ADDR))
+#define LEVEL_END   (gMuseum >= 0 ? MUSEUM_ADDR : LOW_LEVEL_TOP)    // the museum's file is at its end
+#define LEVEL_MAX   (LEVEL_END - uint32(LEVEL_ADDR))
 
 // Code only the inventory runs goes to low work RAM (saturn.ld .lowcode) from where the BIOS put it, over the start of
 // .bss, which is then cleared: before main and every other constructor.
@@ -35,7 +37,7 @@ __attribute__((constructor(101), section(".unpause"), optimize("Os"))) static vo
     }
 }
 
-static uint8* gLowFree;     // the low work RAM the level leaves, from here to LOW_LEVEL_TOP
+static uint8* gLowFree;     // the low work RAM the level leaves, from here to LEVEL_END
 
 void* osLowAlloc(uint32 bytes)
 {
@@ -66,7 +68,7 @@ const void* osShadeTables(const uint8* &tableOf)
 
 uint32 osLowLeft()
 {
-    return LOW_LEVEL_TOP - uint32(gLowFree);
+    return LEVEL_END - uint32(gLowFree);
 }
 
 // A level's files but its sound are on the disc once for each look its builder could make and each of its
@@ -339,7 +341,7 @@ static void playVideos(LevelID id)
     }
 
     // the first load is the title, or a level started directly for testing
-    bool fresh = (id != gLoadedLevel) && !gSkipVideo && (gLoadedLevel != LVL_MAX);
+    bool fresh = (id != gLoadedLevel) && !gSkipVideo && gMuseum < 0 && (gLoadedLevel != LVL_MAX);
     gLoadedLevel = id;
     gSkipVideo = false;
 
@@ -558,7 +560,27 @@ static void holdPicture(const char* name)
     }
 }
 
+// The creature museum's code and tables (openlara/museum.h, saturn.ld .museum), a file beside the program. Its first
+// words are the program's own ends: another build's would call into nowhere.
+extern "C" uint8 _bss_end[];
+__attribute__((section(".museum.head"), used)) static const void* const kMuseumHead[2] = { _bss_end, _low_code_load };
+
+static_assert(MUSEUM_ADDR + MUSEUM_BYTES <= LOW_LEVEL_TOP, "the museum runs into the save area");
+
+static void museumLoad()
+{
+    const int32 size = cdLoadFile("DATA/MUSEUM.BIN", (void*)MUSEUM_ADDR, MUSEUM_BYTES);
+    crashLog("MUSEUM", size);
+    const void* const volatile* head = (const void* const volatile*)MUSEUM_ADDR;
+    if (size <= 0 || head[0] != _bss_end || head[1] != _low_code_load)
+    {
+        while (1);  // TODO error screen
+    }
+    cachePurge();
+}
+
 bool gExpansion;
+bool gMuseumHere;
 
 const void* osLoadLevel(LevelID id)
 {
@@ -583,9 +605,14 @@ const void* osLoadLevel(LevelID id)
     gLevelDir = LEVEL_DIRS[gPs1Colours][gLara2];
 
     filesFind(name);
+    if (gMuseum >= 0) {
+        museumLoad();
+    }
     if (id == LVL_TR1_TITLE) {
-        CdFile first = { "EGYPT.PKD", 0, 0 };
-        gExpansion = cdFindFiles(LEVEL_DIRS[0][0], &first, 1) == 0;
+        CdFile files[2] = { { "EGYPT.PKD", 0, 0 }, { "MUSEUM.BIN", 0, 0 } };
+        cdFindFiles("DATA/", files, 2);
+        gExpansion = files[0].size;
+        gMuseumHere = files[1].size;
         gBytesTotal += TITLE_PICTURE;   // its options' picture (holdPicture)
     }
 

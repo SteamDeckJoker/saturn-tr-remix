@@ -116,6 +116,7 @@ const char* const STR_EN[STR_MAX] = { ""
     , "Extra"
     , "Tomb Raider"
     , "Unfinished Business"
+    , "Museum"
 // detail options
     , "Select Detail"
     , "Gamma"
