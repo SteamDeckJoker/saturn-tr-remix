@@ -39,7 +39,7 @@ struct RayBox { int16_t x, y, width, height; };     // x in half pixels, y in 1 
 
 bool gRaysAdded;
 static uint32_t *gBlock, *gStrip;                   // high work RAM, the level's
-static uint32_t gTables[2][STRIP_ROWS * 3] __attribute__((aligned(128)));
+static uint32_t gTables[2][STRIP_ROWS * 3] __attribute__((aligned(128), section(".lowcode.data"))) = {};    // high work RAM is short
 static int32_t gCount, gX0, gY0, gX1, gY1, gBucket; // the quads so far
 static int32_t gBlockCmds;                          // the made list's, 0 for none
 static RayBox gMade, gDrawing, gPage;

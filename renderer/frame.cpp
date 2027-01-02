@@ -1287,8 +1287,8 @@ static FrameTimes stagesTogether(const FrameCalls* calls, const FrameDraws* give
         if (windowed && gUnionClip) {
             frameUnionMark(first, (Command*)gMeshList.cmd);
         }
-        if (d.type == DRAW_SHADOW && gShadowFaceCount < MAX_SHADOW_FACES) {
-            gShadowFaces[gShadowFaceCount++] = { uint16_t(i), uint16_t(first - gFrameCmds), uint16_t((Command*)gMeshList.cmd - first) };
+        if (d.type == DRAW_SHADOW) {
+            shadowsNote(i, first, (Command*)gMeshList.cmd);
         }
     }
     if (lead) {
@@ -1556,10 +1556,7 @@ void framePlan(int32_t bias, bool posed, bool started)
     verticesPlan(bias + masterPose - X_MAX(slavePose - idle, 0), masterPose, started);
 }
 
-ShadowFaces gShadowFaces[MAX_SHADOW_FACES];
-int32_t gShadowFaceCount;
-
-uint32_t frameBucket(int32_t bucket)
+__attribute__((noinline, section(".lowcode.data.code"))) uint32_t frameBucket(int32_t bucket)
 {
     bucket += OT_LEAD;
     return gHeads[0][bucket] ? gHeads[0][bucket] : gHeads[1][bucket];

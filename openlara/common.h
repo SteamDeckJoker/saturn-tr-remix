@@ -1787,16 +1787,11 @@ struct ExtraInfoEnemy
 };
 
 #define ENEMIES_EXTRA_BYTES (((MAX_ENEMIES * sizeof(ExtraInfoEnemy)) + 15) & ~15u)
-#define LOW_CODE_BYTES      0x4000              // saturn.ld LWCODE
-#ifdef FMV_PS1
-#define VIDEO_CODE_BYTES    0x2E00              // the video player's code while none plays (saturn/fmv.cpp)
-#else
-#define VIDEO_CODE_BYTES    0
-#endif
-#define LOW_RAM_TOP         (0x00300000 - 256 - LOW_CODE_BYTES - VIDEO_CODE_BYTES)  // the trace's header above (saturn/trace.cpp)
+#define LOW_CODE_BYTES      0x4400              // saturn.ld LWCODE
+#define LOW_RAM_TOP         (0x00300000 - 256 - LOW_CODE_BYTES)  // the trace's header above (saturn/trace.cpp)
 
 // Low work RAM from the top down: the trace's header, the code seldom run
-// (saturn.ld .lowcode), the video player's code, the creatures' AI slots, the saved game's file (SAVE_AREA_ADDR: written as the game saves,
+// (saturn.ld .lowcode), the creatures' AI slots, the saved game's file (SAVE_AREA_ADDR: written as the game saves,
 // read as it loads, kept through the level's load between; a demo's input
 // while one plays), then what the level's pack and texture set leave
 // (osLowAlloc), up to LOW_LEVEL_TOP. The save library's own 24 KB are
@@ -1804,7 +1799,7 @@ struct ExtraInfoEnemy
 #define SAVE_AREA_ADDR      (LOW_RAM_TOP - ENEMIES_EXTRA_BYTES - SAVEGAME_SIZE)
 #define LOW_LEVEL_TOP       SAVE_AREA_ADDR
 // The creature museum's code and tables (museum.h), at the end of what a level loaded for it may take; the linker's too
-#define MUSEUM_ADDR         0x002F5800
+#define MUSEUM_ADDR         0x002F8000
 #define MUSEUM_BYTES        0x1400
 
 struct ItemObj

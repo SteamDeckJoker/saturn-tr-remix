@@ -47,7 +47,7 @@ static uint32 gShaftTable, gShaftSeen, gShaftLevel = ~0u;
 static const ShaftInfo* gShaftFirst;
 static int32 gShaftCount;
 enum { SHAFT_LEVEL_MOST = 12 };
-static RectMinMax gShaftClip[SHAFT_LEVEL_MOST];     // what the picture shows of each one's rooms, through their doors
+SHAFT_DATA static RectMinMax gShaftClip[SHAFT_LEVEL_MOST] = {};     // what the picture shows of each one's rooms, through their doors
 
 SHAFT_CODE bool shaftLevel()
 {
@@ -101,7 +101,7 @@ SHAFT_CODE static vec3i shaftView(int32 x, int32 y, int32 z)
                   (m[6] * dx + m[7] * dy + m[8] * dz) >> FIXED_SHIFT);
 }
 
-static inline int32 shaftOut(const ShaftInfo &s, int32 i, int32 y)
+SHAFT_CODE static int32 shaftOut(const ShaftInfo &s, int32 i, int32 y)
 {
     return s.begin[i] == 255 ? 0 : X_MAX(y - s.begin[i] * 64, 0) * s.spread[i] >> 8;
 }
@@ -116,7 +116,7 @@ SHAFT_CODE static vec3i shaftCorner(const ShaftInfo &s, int32 i, int32 y)
 
 // light of 64 over what the rays end in, as a gouraud table's colour for a middle grey face. In the mesh a ray
 // replaces half the pixels, so one darker than what is behind it would darken it: bright (0 to 8) lifts both ends.
-static inline uint16 shaftColor(int32 light, int32 bright)
+SHAFT_CODE static uint16 shaftColor(int32 light, int32 bright)
 {
     if (gRaysAdded)     // over black: 16 is none
         return 0x8000 | (16 + (9 * light >> 6)) << 10 | (16 + (8 * light >> 6)) << 5 | (16 + (7 * light >> 6));

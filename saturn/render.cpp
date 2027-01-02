@@ -876,7 +876,7 @@ void renderBolt(int32 x1, int32 y1, int32 z1, int32 x2, int32 y2, int32 z2, int3
 }
 
 // A light shaft's quad (shafts.cpp): its gouraud table and how it is drawn in how, its corners on the frame
-int32 renderShaftQuad(uint32 how, int32 a, int32 b, int32 c, int32 d, int32 depth)
+__attribute__((noinline, section(".lowcode"))) int32 renderShaftQuad(uint32 how, int32 a, int32 b, int32 c, int32 d, int32 depth)
 {
     if (render::CallRecord* r = call(render::CALL_QUAD, how))
     {

@@ -749,23 +749,31 @@ asm(".global __fmv_picture_bytes\n.set __fmv_picture_bytes, 320 * 208 * 4");
 static uint8_t gStreamBooks[2 * FMV_BOOK_BYTES] FMV_TABLE __attribute__((aligned(16)));    // the CPUs' codebooks
 
 // The player's code (fmvplay.cpp, cinepak.cpp and VIDEO_CODE's) is linked over the renderer's buffers (saturn.ld
-// .fmvcode) and waits in low work RAM, for a level has none of it in high work RAM: put there from where the BIOS
-// loaded it, over the start of .bss, before main and every other constructor, and copied up for each video.
+// .fmvcode), for a level has no work RAM for it: each video has it read again out of the program's file. What the BIOS
+// loaded of it lies over the start of .bss, and is cleared before main and every other constructor.
 #define VIDEO_CODE  __attribute__((noinline, section(".fmvcode")))
-#define VIDEO_STORE ((volatile uint32_t*)LOW_RAM_TOP)
-#define VIDEO_STR2(x) #x
-#define VIDEO_STR(x) VIDEO_STR2(x)
-asm(".global __fmv_store_bytes\n.set __fmv_store_bytes, " VIDEO_STR(VIDEO_CODE_BYTES));
+#define PROGRAM_START   0x06004000      // where the BIOS loads 0MAIN.BIN
 extern "C" uint32_t _fmv_code_start[], _fmv_code_end[], _fmv_code_load[];
 
-__attribute__((constructor(101), optimize("Os"))) static void videoCodeStore()
+__attribute__((constructor(101), optimize("Os"))) static void videoCodeDrop()
 {
-    volatile uint32_t* to = VIDEO_STORE;
-    for (volatile uint32_t* from = _fmv_code_load; to != VIDEO_STORE + (_fmv_code_end - _fmv_code_start); from++)
-    {
-        *to++ = *from;
-        *from = 0;
+    volatile uint32_t* p = _fmv_code_load;
+    for (int32_t i = _fmv_code_end - _fmv_code_start; i > 0; i--) {
+        *p++ = 0;
     }
+}
+
+// False: the disc didn't give it
+__attribute__((optimize("Os"))) static bool videoCodeLoad()
+{
+    const uint32_t at = uint32_t(_fmv_code_load) - PROGRAM_START, skip = at & (CD_SECTOR_SIZE - 1);
+    const uint32_t bytes = uint32_t(_fmv_code_end) - uint32_t(_fmv_code_start);
+    uint32_t lba, size;
+    if (cdFind("0MAIN.BIN", &lba, &size) || size < at + bytes || cdRead(lba + at / CD_SECTOR_SIZE, skip + bytes, _fmv_code_start))
+        return false;
+    memmove(_fmv_code_start, (uint8_t*)_fmv_code_start + skip, bytes);
+    cachePurge();
+    return true;
 }
 
 #define SMPC_SNDON          0x06
@@ -871,10 +879,9 @@ void fmvPlay(const char* name, bool skippable)
     renderLines(SCREEN_LINES_LOW);
     renderStop();       // the renderer's buffers are the video's
 #ifdef FMV_PS1
-    for (int32_t i = 0; i < _fmv_code_end - _fmv_code_start; i++) {
-        _fmv_code_start[i] = VIDEO_STORE[i];
+    if (videoCodeLoad()) {
+        playStream(name);
     }
-    playStream(name);
 #else
     playFilm(name);
 #endif

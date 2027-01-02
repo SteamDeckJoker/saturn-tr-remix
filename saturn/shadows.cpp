@@ -24,7 +24,7 @@ bool gShadowsDarken;
 #define QUAD_ROWS   16      // rectangles a whole shadow's height is split in at the most
 #define SHADOW_LAST (MAX_CMDS - 2 * BANK_CMDS)
 
-int32_t shadowsFreeSlots()
+__attribute__((noinline, section(".lowcode.shadows"))) int32_t shadowsFreeSlots()
 {
     return gShadowsDarken ? SHADOW_LAST : MAX_CMDS;
 }
@@ -32,6 +32,16 @@ int32_t shadowsFreeSlots()
 static uint8_t gBank;
 
 namespace render {
+
+__attribute__((section(".lowcode.data"))) ShadowFaces gShadowFaces[MAX_SHADOW_FACES] = {};
+int32_t gShadowFaceCount;
+
+SHADOW_CODE void shadowsNote(uint32_t draw, const Command* first, const Command* end)
+{
+    if (gShadowFaceCount < MAX_SHADOW_FACES) {
+        gShadowFaces[gShadowFaceCount++] = { uint16_t(draw), uint16_t(first - gFrameCmds), uint16_t(end - first) };
+    }
+}
 
 static inline int32_t cornerX(uint32_t c) { return int16_t(c >> 16); }
 static inline int32_t cornerY(uint32_t c) { return int16_t(c); }
