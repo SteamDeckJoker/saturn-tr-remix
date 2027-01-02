@@ -12,6 +12,7 @@
 #include "plane.h"
 #include "render.h"
 #include "screen.h"
+#include "slave.h"
 #include "sound.h"
 #include "trace.h"
 #include "vram.h"
@@ -20,7 +21,8 @@
 // its texture set, then what the game asks for (osLowAlloc), under the save
 // library's work area (common.h).
 #define LEVEL_ADDR  ((uint8*)0x00200000)
-#define LEVEL_MAX   (LOW_LEVEL_TOP - uint32(LEVEL_ADDR))
+#define LEVEL_END   (gMuseum >= 0 ? MUSEUM_ADDR : LOW_LEVEL_TOP)    // the museum's file is at its end
+#define LEVEL_MAX   (LEVEL_END - uint32(LEVEL_ADDR))
 
 // Code only the inventory runs goes to low work RAM (saturn.ld .lowcode) from where the BIOS put it, over the start of
 // .bss, which is then cleared: before main and every other constructor.
@@ -35,7 +37,7 @@ __attribute__((constructor(101), section(".unpause"), optimize("Os"))) static vo
     }
 }
 
-static uint8* gLowFree;     // the low work RAM the level leaves, from here to LOW_LEVEL_TOP
+static uint8* gLowFree;     // the low work RAM the level leaves, from here to LEVEL_END
 
 void* osLowAlloc(uint32 bytes)
 {
@@ -66,7 +68,7 @@ const void* osShadeTables(const uint8* &tableOf)
 
 uint32 osLowLeft()
 {
-    return LOW_LEVEL_TOP - uint32(gLowFree);
+    return LEVEL_END - uint32(gLowFree);
 }
 
 // A level's files but its sound are on the disc once for each look its builder could make and each of its
@@ -185,7 +187,7 @@ bool osSaveGame()
     // already (gSaveData)
     uint32 used = sizeof(SaveFile) + gSaveGame.dataSize;
     gProgress.ps1Colours = progressPs1Colours();
-    gProgress.shadows = uint8(gShadowsOriginal | gResolutionTall << 1 | gWidescreen << 2 | !gReverb << 3 | !gFps60 << 4 | gShowFps << 5 | gFinished << SAVED_FINISHED);
+    gProgress.shadows = uint8(gShadowsOriginal | gResolutionTall << 1 | gWidescreen << 2 | !gReverb << 3 | !gFps60 << 4 | gFinished << SAVED_FINISHED);
     memcpy((void*)SAVE_AREA_ADDR, &gSaveFile, sizeof(SaveFile));
     return saveAreaWrite(used);
 }
@@ -339,7 +341,7 @@ static void playVideos(LevelID id)
     }
 
     // the first load is the title, or a level started directly for testing
-    bool fresh = (id != gLoadedLevel) && !gSkipVideo && (gLoadedLevel != LVL_MAX);
+    bool fresh = (id != gLoadedLevel) && !gSkipVideo && gMuseum < 0 && (gLoadedLevel != LVL_MAX);
     gLoadedLevel = id;
     gSkipVideo = false;
 
@@ -361,6 +363,8 @@ static const char* loadingPicture(LevelID id)
     if (id <= LVL_TR1_CUT_2)
         return "GREEK224";
     if (id <= LVL_TR1_8C)
+        return "EGYPT224";
+    if (id == LVL_TR1_EGYPT || id == LVL_TR1_CAT)
         return "EGYPT224";
     return "ATLAN224";
 }
@@ -423,6 +427,15 @@ static uint32 loadOrHalt(int32 file, void* dst, uint32 maxSize)
     return size;
 }
 
+// The end of the low work RAM's share of a texture set too big for it, size bytes of which fit there and room in VDP2's
+// VRAM: a whole number of sectors, the last of them the first in VDP2's VRAM too, so that a texture (a sector at most)
+// that crosses from one to the other is whole there (renderer/textures.h TextureSet.tailAt).
+static uint32 lowShare(uint32 size, int32 fits, uint32 room)
+{
+    const int32 least = int32((size + 2 * CD_SECTOR_SIZE - 1) & ~(CD_SECTOR_SIZE - 1)) - int32(room & ~(CD_SECTOR_SIZE - 1));
+    return X_MAX(X_MAX(least, fits & ~(CD_SECTOR_SIZE - 1)), CD_SECTOR_SIZE);
+}
+
 // A file that may be another set's, with what differs in this one in the file patch (tools/levelpatch.py), read past its
 // end for a moment.
 static uint32 loadPatched(int32 file, int32 patch, void* dst, uint32 maxSize)
@@ -439,17 +452,30 @@ static uint32 loadPatched(int32 file, int32 patch, void* dst, uint32 maxSize)
         crashLog("PATCH", size);
         while (1);  // TODO error screen
     }
-    p += 2;
+    const uint32 own = ((const uint32*)p)[1];
+    p += 4;
     uint16* to = (uint16*)dst;
+    const uint16* from = to;
     while (p[0] | p[1])
     {
-        to += p[0];
+        uint32 keep = p[0];
         uint32 n = p[1];
         p += 2;
-        while (n--)
-            *to++ = *p++;
+        if (from == to) {
+            from = to += keep;
+        } else {
+            while (keep--)
+                *to++ = *from++;
+        }
+        if (n & 0x8000) {
+            from += int16(n << 1) >> 1;
+        } else {
+            from += n;
+            while (n--)
+                *to++ = *p++;
+        }
     }
-    return size;
+    return own;
 }
 
 // High work RAM the program leaves (from its bss's end to the master's
@@ -466,7 +492,7 @@ static void highReset()
     gHighFree = (uint8*)((uint32(_bss_end) + 15) & ~15);
 }
 
-static uint32 highLeft()
+uint32 osHighLeft()
 {
     return uint32(_stack_top) - MASTER_STACK - uint32(gHighFree);
 }
@@ -474,11 +500,23 @@ static uint32 highLeft()
 void* osHighAlloc(uint32 bytes)
 {
     bytes = (bytes + 15) & ~15;
-    if (bytes > highLeft())
+    if (bytes > osHighLeft())
         return nullptr;
     uint8* p = gHighFree;
     gHighFree += bytes;
     return p;
+}
+
+// The level's path searches: in low work RAM, or what's spare of high work RAM where a big level leaves too little there
+// (gameLoadLevel).
+#define LOW_KEPT        (48 * 1024)     // left for the eased light, the bodies and the changeable sectors
+uint32 renderHighNeed();                // render.cpp
+
+void* osCellsAlloc(uint32 bytes)
+{
+    if (level.version == PKD_TIGHT && osLowLeft() < bytes + LOW_KEPT && osHighLeft() >= bytes + renderHighNeed())
+        return osHighAlloc(bytes);
+    return osLowAlloc(bytes);
 }
 
 const void* osMeshStore()
@@ -522,6 +560,28 @@ static void holdPicture(const char* name)
     }
 }
 
+// The creature museum's code and tables (openlara/museum.h, saturn.ld .museum), a file beside the program. Its first
+// words are the program's own ends: another build's would call into nowhere.
+extern "C" uint8 _bss_end[];
+__attribute__((section(".museum.head"), used)) static const void* const kMuseumHead[2] = { _bss_end, _low_code_load };
+
+static_assert(MUSEUM_ADDR + MUSEUM_BYTES <= LOW_LEVEL_TOP, "the museum runs into the save area");
+
+static void museumLoad()
+{
+    const int32 size = cdLoadFile("DATA/MUSEUM.BIN", (void*)MUSEUM_ADDR, MUSEUM_BYTES);
+    crashLog("MUSEUM", size);
+    const void* const volatile* head = (const void* const volatile*)MUSEUM_ADDR;
+    if (size <= 0 || head[0] != _bss_end || head[1] != _low_code_load)
+    {
+        while (1);  // TODO error screen
+    }
+    cachePurge();
+}
+
+bool gExpansion;
+bool gMuseumHere;
+
 const void* osLoadLevel(LevelID id)
 {
     const char* name = (const char*)gLevelInfo[id].data;
@@ -545,7 +605,14 @@ const void* osLoadLevel(LevelID id)
     gLevelDir = LEVEL_DIRS[gPs1Colours][gLara2];
 
     filesFind(name);
+    if (gMuseum >= 0) {
+        museumLoad();
+    }
     if (id == LVL_TR1_TITLE) {
+        CdFile files[2] = { { "EGYPT.PKD", 0, 0 }, { "MUSEUM.BIN", 0, 0 } };
+        cdFindFiles("DATA/", files, 2);
+        gExpansion = files[0].size;
+        gMuseumHere = files[1].size;
         gBytesTotal += TITLE_PICTURE;   // its options' picture (holdPicture)
     }
 
@@ -558,26 +625,55 @@ const void* osLoadLevel(LevelID id)
     // high work RAM: the meshes as the renderer reads them, first
     highReset();
     gMeshStore = gHighFree;
-    const uint32 storeSize = loadPatched(FILE_MSH, FILE_MSP, gHighFree, highLeft());
+    const uint32 storeSize = loadPatched(FILE_MSH, FILE_MSP, gHighFree, osHighLeft());
     osHighAlloc(storeSize);
 
     // low work RAM: the level, then the full-res room texture set, which the
     // CPU reads only to upload, as the original lays them out
     uint32 levelSize = (loadPatched(FILE_PKD, FILE_PKP, LEVEL_ADDR, LEVEL_MAX) + 15) & ~15;
     uint8* subData = LEVEL_ADDR + levelSize;
-    uint32 subSize = loadOrHalt(FILE_SUB, subData, LEVEL_MAX - levelSize);
+    uint32 subSize = gFiles[FILE_SUB].size;
+    // the path searches and the rest have to fit beside it (gameLoadLevel): of a level too big for that, the set's end
+    // is in VDP2's VRAM, under the inventory's textures and meshes (below), where no floor is drawn there
+    const uint8* subEnd = subData + subSize;
+    uint8* tail = nullptr;
+    uint32 tailAt = 0;
+    const uint32 cellBytes = (MAX_ENEMIES + MAX_PLAYERS) * ((const Level*)LEVEL_ADDR)->boxesCount * sizeof(Nav::Cell);
+    const int32 fits = int32(LEVEL_MAX - levelSize - cellBytes - LOW_KEPT);
+    if (((const Level*)LEVEL_ADDR)->version == PKD_TIGHT && !gFiles[FILE_PLC].size && int32(subSize) > fits)
+    {
+        const uint32 ringAt = ((const render::MeshStore*)gMeshStore)->ring;
+        const uint32 above = ((gFiles[FILE_ITX].size + 15) & ~15) + (ringAt ? (storeSize - ringAt + 15) & ~15 : 0);
+        const uint32 low = lowShare(subSize, fits, VDP2_BANK_B_END - VDP2_BANK_B - above);
+        tail = (uint8*)VDP2_BANK_B;
+        tailAt = low - CD_SECTOR_SIZE;
+        crashLog("TAIL", subSize - tailAt);
+        cdReadProgress = loadProgress;
+        if (low > LEVEL_MAX - levelSize || cdRead(gFiles[FILE_SUB].lba, low, subData) ||
+            cdRead(gFiles[FILE_SUB].lba + tailAt / CD_SECTOR_SIZE, subSize - tailAt, tail))
+        {
+            crashLog("SUB", low);
+            while (1);  // TODO error screen
+        }
+        cdReadProgress = nullptr;
+        gBytesLoaded += subSize;
+        subEnd = tail + subSize - tailAt;
+    }
+    else {
+        loadOrHalt(FILE_SUB, subData, LEVEL_MAX - levelSize);
+    }
     // its last word: the bytes of the room shades' tables at its end, that word among them (4: no tables)
-    const uint32 shadeBytes = *(const uint32*)(subData + subSize - 4);
+    const uint32 shadeBytes = *(const uint32*)(subEnd - 4);
     subSize -= shadeBytes;
     gShadeTables = nullptr;
     if (shadeBytes > 4)
     {
         uint8* kept = (uint8*)((uint32(_stack_top) - MASTER_STACK - shadeBytes) & ~3);
-        memcpy(kept, subData + subSize, shadeBytes);
+        memcpy(kept, subEnd - shadeBytes, shadeBytes);
         gShadeTables = kept;
     }
-    detailInit(VRAM_TEX_BASE + texSize, subData, subSize);
-    gLowFree = (uint8*)((uint32(subData) + subSize + 15) & ~15);
+    detailInit(VRAM_TEX_BASE + texSize, subData, subSize, tail, tailAt);
+    gLowFree = (uint8*)((uint32(subData) + (tail ? tailAt + CD_SECTOR_SIZE : subSize) + 15) & ~15);
 
     // the title's two pictures held: its pages change pictures with no CD read,
     // which would stop its music and start it over (osPressStart, osLoadScreen)
@@ -643,7 +739,7 @@ const void* osLoadLevel(LevelID id)
     if (planeLevel()) {
         traceLevel((const void*)VDP2_BITMAP_TAIL(SCREEN_HEIGHT), (const void*)VDP2_BANK_B);
     } else {
-        traceLevel((const void*)VDP2_BANK_B, gRingMeshes && gRingMeshes < items && uint32(gRingMeshes) >= VDP2_BANK_B ? gRingMeshes : items);
+        traceLevel((const void*)(VDP2_BANK_B + (tail ? (gFiles[FILE_SUB].size - tailAt + 15) & ~15 : 0)), gRingMeshes && gRingMeshes < items && uint32(gRingMeshes) >= VDP2_BANK_B ? gRingMeshes : items);
     }
 
     if (id == LVL_TR1_TITLE) {

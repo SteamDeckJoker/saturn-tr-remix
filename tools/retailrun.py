@@ -90,9 +90,9 @@ SOUND_EFFECT = 0x060236E0
 SOUND_SOURCES = 0x0601500A  # the return address of SoundEffects' call (06014fbc), every tick's
 LOST = 900              # game ticks in another level than the host's: retail is lost
 
-# a replay's keys as retail's pad: its L and R do what our R and L do (openlara/inventory.h kControlMethods)
+# a replay's keys as retail's pad, by what they do: its Y looks as our L, its L walks as our R, its R rolls as our Y (openlara/inventory.h kControlMethods)
 PAD = {'UP': 0x1000, 'DOWN': 0x2000, 'LEFT': 0x4000, 'RIGHT': 0x8000, 'START': 0x0800, 'A': 0x0400, 'C': 0x0200,
-       'B': 0x0100, 'L': 0x0080, 'X': 0x0040, 'Y': 0x0020, 'Z': 0x0010, 'R': 0x0008}
+       'B': 0x0100, 'Y': 0x0080, 'X': 0x0040, 'L': 0x0020, 'Z': 0x0010, 'R': 0x0008}
 # the host's level numbers by name
 LEVELS = {'LEVEL1': 2, 'LEVEL2': 3, 'LEVEL3A': 4, 'LEVEL3B': 5, 'LEVEL4': 7, 'LEVEL5': 8, 'LEVEL6': 9, 'LEVEL7A': 10,
           'LEVEL7B': 11, 'LEVEL8A': 13, 'LEVEL8B': 14, 'LEVEL8C': 15, 'LEVEL10A': 16, 'LEVEL10B': 18, 'LEVEL10C': 20}

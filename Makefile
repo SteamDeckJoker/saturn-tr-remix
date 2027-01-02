@@ -109,6 +109,9 @@ HUE_ROWS ?= 1
 ifeq ($(HUE_ROWS),1)
 CFLAGS  += -DHUE_ROWS -Wa,--defsym,HUE_ROWS=1
 endif
+ifdef START_MUSEUM
+CFLAGS  += -DSTART_MUSEUM=$(START_MUSEUM) # testing: the boot in the creature museum at this piece (with START_LEVEL: its level)
+endif
 ifdef START_WIDE
 CFLAGS  += -DSTART_WIDE=$(START_WIDE)     # testing: the Aspect Ratio choice at the start, 1 16:9
 endif
@@ -116,13 +119,10 @@ ifdef START_TALL
 CFLAGS  += -DSTART_TALL=$(START_TALL)     # testing: the Resolution choice at the start, 1 the 240 lines
 endif
 ifdef START_FPS60
-CFLAGS  += -DSTART_FPS60=$(START_FPS60)   # testing: the Frame Cap choice at the start, 0 30 fps
+CFLAGS  += -DSTART_FPS60=$(START_FPS60)   # testing: Frame Cap 30fps at the start, 0 On, 1 Off
 endif
 ifdef START_AUTO
 CFLAGS  += -DSTART_AUTO=$(START_AUTO)     # testing: Targeting at the start, 0 Manual Change
-endif
-ifdef START_READOUT
-CFLAGS  += -DSTART_READOUT=$(START_READOUT)   # testing: Show FPS at the start, 1 on
 endif
 ifdef START_REVERB
 CFLAGS  += -DSTART_REVERB=$(START_REVERB) # testing: the Reverberation choice at the start, 0 off
@@ -158,8 +158,8 @@ ifdef LOAD_SPOT
 CFLAGS  += -DLOAD_SPOT  # testing: the boot loads the spot file's game (with START_LEVEL: that level first)
 endif
 ifdef DEBUG_BUILD
-# the disc builder's debug build: START+R flies as in a FLY=1 build, the Graphics item has rows for Invincible (off at
-# first) and Show FPS, and Start Game lists every level (without NO_LEVEL_STARTS)
+# the disc builder's debug build: START+R flies as in a FLY=1 build, the Graphics item has a row for Invincible (off at
+# first), and Start Game lists every level (without NO_LEVEL_STARTS)
 CFLAGS  += -DTEST_FLY -DDEBUG_ROWS
 endif
 ifdef FLY
@@ -251,6 +251,9 @@ CFLAGS  += -DTICK_REPLAY    # testing: the pad from REPLAY (tools/replay.py), a 
 endif
 ifdef PERF_SOAK
 CFLAGS  += -DPERF_SOAK      # testing: each frame's spare time counted for the level (saturn/main.cpp, tools/perfsoak.py)
+endif
+ifdef TOUR
+CFLAGS  += -DTOUR           # testing, with PERF_SOAK, FLY and START_LEVEL: every room of the level timed from its middle (saturn/main.cpp tourStep)
 endif
 ifdef SOUND_BENCH
 CFLAGS  += -DSOUND_BENCH    # testing, with HW_LOG: the sound CPU's decoding speed at boot (sound.cpp)
@@ -420,7 +423,11 @@ $(BUILD)/obj/saturn/main.cpp.o: $(BUILD)/gen/replay.h
 endif
 
 %/0MAIN.BIN: %/0MAIN.elf
-	$(OBJCOPY) -O binary $< $@
+	$(OBJCOPY) -O binary -R .museum $< $@
+
+# the creature museum's code, out of the same link: a disc's must be the one of its 0MAIN.BIN (openlara/museum.h)
+%/MUSEUM.BIN: %/0MAIN.elf
+	$(OBJCOPY) -O binary -j .museum $< $@
 
 ifeq ($(MEASURE),1)
 MEASURE_LEVEL ?= LVL_TR1_1
@@ -508,6 +515,7 @@ GAME_DISC += $(foreach d,$(DEMOS),DEMODATA/$(d).DEM=$(DISC)/files/DEMODATA/$(d).
 ifndef NO_LEVEL_STARTS
 GAME_DISC += DATA/STARTS.DAT=build/data/STARTS.DAT
 endif
+GAME_DISC += DATA/MUSEUM.BIN=$(BUILD)/MUSEUM.BIN
 build/data/STARTS.DAT: saturn/levelstarts.txt tools/levelstarts.py
 	@mkdir -p $(@D)
 	$(PY) tools/levelstarts.py pack $< $@
@@ -584,8 +592,8 @@ $(eval $(call LEVEL_SET,data_ps1_tr2,pack_level.py,$(SET_REMIX),$(LARA2)))
 $(eval $(call LEVEL_SET,data_hue,pack_hue.py,$(SET_REMIX) HUE_CURVE=ps1 BRAID=0,$(SET_HUE)))
 $(eval $(call LEVEL_SET,data_hue_tr2,pack_hue.py,$(SET_REMIX) HUE_CURVE=ps1,$(SET_HUE) $(LARA2)))
 # Remaster and Remaster+, the same with the level's converted textures
-SET_ART      := REMASTER_TEX="$$(wildcard $(REMASTER)/$$*.rooms.npz)" REMASTER_OBJECTS="$$(wildcard $(REMASTER)/$$*.objects.npz)"
-SET_ART_FROM := $$$$(wildcard $(REMASTER)/$$$$*.rooms.npz $(REMASTER)/$$$$*.objects.npz)
+SET_ART      := REMASTER_TEX="$$(wildcard $(REMASTER)/$$*.rooms.npz)" REMASTER_OBJECTS="$$(wildcard $(REMASTER)/$$*.objects.npz)" REMASTER_CREATURES="$(wildcard $(REMASTER)/creatures.npz)"
+SET_ART_FROM := $$$$(wildcard $(REMASTER)/$$$$*.rooms.npz $(REMASTER)/$$$$*.objects.npz) $(wildcard $(REMASTER)/creatures.npz tools/creatureart.py)
 $(eval $(call LEVEL_SET,data_rem,pack_level.py,$(SET_REMIX) $(SET_ART) BRAID=0,$(SET_ART_FROM)))
 $(eval $(call LEVEL_SET,data_rem_tr2,pack_level.py,$(SET_REMIX) $(SET_ART),$(SET_ART_FROM) $(LARA2)))
 $(eval $(call LEVEL_SET,data_rem_hue,pack_hue.py,$(SET_REMIX) $(SET_ART) HUE_CURVE=ps1 BRAID=0,$(SET_HUE) $(SET_ART_FROM)))

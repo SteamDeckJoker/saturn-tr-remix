@@ -2686,9 +2686,12 @@ static vec3i viewOf(const vec3i &p)
                   (m[6] * dx + m[7] * dy + m[8] * dz) >> FIXED_SHIFT);
 }
 
-// the jag a step wanders by in a frame: up to 32 each way (LIGHTNING_RND)
+// the jag a step wanders by in a frame: up to 32 each way (LIGHTNING_RND);
+// at 60 fps in a tick
 static void wander(int16* w)
 {
+    if (!gTickNew)
+        return;
     for (int32 k = 0; k < 3; k++) {
         w[k] += int16((rand_view() - 0x4000) >> 9);
     }

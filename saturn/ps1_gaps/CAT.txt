@@ -1,0 +1,13 @@
+# CAT: what the expansion took over of LEVEL8A and places nowhere, for the room
+unplaced model 68
+unplaced model 69
+unplaced model 70
+unplaced model 118
+unplaced model 119
+unplaced model 120
+unplaced model 121
+unplaced static 10
+unplaced static 11
+unplaced static 33
+unplaced static 35
+unplaced static 36

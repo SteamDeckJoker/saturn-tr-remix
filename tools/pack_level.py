@@ -96,6 +96,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import braid  # noqa: E402
+import creatureart  # noqa: E402
 import crystalart  # noqa: E402
 import diet  # noqa: E402
 import facepack  # noqa: E402
@@ -133,6 +134,19 @@ ROOM_TABLES = 3     # a room texture's colour tables: full res, half, quarter (s
 TABLE_BYTES = 32
 ROOM_INFO_SIZE = 68 # common.h RoomInfo
 VERTEX_SIZE = 8     # render.h Vertex
+# The expansion's levels (tools/unfinished.py) have up to half as many faces again as any of the game's: a room's are held
+# in 8 bytes each, not 12 (tight_face), which the game opens out as it copies them (renderer/roomstream.cpp)
+TIGHT_LEVELS = {"EGYPT", "CAT", "END", "END2"}
+SHADE_TABLES_TIGHT = 191        # their tables of room shades at most: renderer/faces.h REBASE_CLASSES, the first the level's own
+
+
+def tight_face(flags, *corners):
+    """A room's face in two words (renderer/roomstream.h looseFaces), corners its vertices' numbers."""
+    if flags & ~(0xFFFF | FACE_UNDER_KEPT | FACE_LID) or max(corners) >= 2048:
+        raise ValueError(f"a room's face that isn't held in 8 bytes: flags {flags:x}, corners {corners}")
+    a, b, c, d = corners
+    return struct.pack(">2I", (flags & 0xFFFF) << 16 | bool(flags & FACE_UNDER_KEPT) << 15 | bool(flags & FACE_LID) << 14 |
+                       a << 3 | d >> 8, b << 21 | c << 10 | d & 0xFF)
 
 NODE_FLAG_ROTX, NODE_FLAG_ROTY, NODE_FLAG_ROTZ = 1 << 2, 1 << 3, 1 << 4
 NODE_FLAG_ROTS = NODE_FLAG_ROTX | NODE_FLAG_ROTY | NODE_FLAG_ROTZ
@@ -1908,17 +1922,19 @@ def object_parts(lvl, psx):
 def remaster_objects(lvl, psx, groups, there, clear):
     """The object textures of the file REMASTER_OBJECTS names in place of the PlayStation's: each
     {its object texture: h x w x 4, 0 .. 31 and whether it is solid}, laid on a tile the way the PlayStation's picture
-    lies there, in 16 colours of its own (colour 0 kept see-through, a trimmed triangle's colour 15 its end code)."""
+    lies there, in 16 colours of its own (colour 0 kept see-through, a trimmed triangle's colour 15 its end code).
+    Pictures that were the same stay the same, so that drop_unread still keeps one of them."""
     path = os.environ.get("REMASTER_OBJECTS")
     if not path:
         return
-    out, drawn = bytearray(lvl.object_tex_data), set()
+    out, drawn, made = bytearray(lvl.object_tex_data), set(), {}
     with np.load(path) as file:
-        art = {int(name): file[name].astype(np.float64) for name in file.files}
+        art = {int(name): file[name].astype(np.float64) for name in file.files if name != "stay"}
+        stay = set(file["stay"].tolist()) if "stay" in file.files else set()    # the Saturn's that keep their old picture
     parts = object_parts(lvl, psx)
     for number, group in enumerate(groups):
         which, left, top, right, bottom = (there[number], 0, 0, 1, 1) if there[number] in art else parts.get(number, [None] * 5)
-        if which not in art:
+        if which not in art or number in stay:
             continue
         new = art[which]
         t = psx.object_textures[which]
@@ -1932,7 +1948,12 @@ def remaster_objects(lvl, psx, groups, there, clear):
         for pix, w, h, lut, variant in group:
             if not w or not h or pix + w * h // 2 > len(out) or lut + 32 > len(out):
                 continue
-            texels = texart.texels_of(bytes(out[pix:pix + w * h // 2]), w, h)
+            same = bytes(out[pix:pix + w * h // 2]), bytes(out[lut:lut + 32]), w, h, number in clear, bool(variant)
+            if same in made:
+                out[pix:pix + w * h // 2], out[lut:lut + 32] = made[same]
+                drawn.add(which)
+                continue
+            texels = texart.texels_of(same[0], w, h)
             colors = list(struct.unpack_from(">16H", out, lut))
             rgb, see = texart.to_rgb(colors)[texels], number in clear
             kept = (texels == 15) if variant else np.zeros(texels.shape, bool)
@@ -1954,6 +1975,7 @@ def remaster_objects(lvl, psx, groups, there, clear):
             index[kept] = 15
             out[pix:pix + w * h // 2] = texart.pack_texels(index)
             struct.pack_into(">16H", out, lut, *table)
+            made[same] = bytes(out[pix:pix + w * h // 2]), bytes(out[lut:lut + 32])
             drawn.add(which)
     lvl.object_tex_data = bytes(out)
     print(f"{lvl.name}: {len(drawn)} object textures the remaster's")
@@ -1973,6 +1995,7 @@ class TextureTable:
         self.sub = bytearray(whole_textures(lvl))
         self.mips = {}      # (full-res offset, factor) -> a mip level's 4-bit texels (room_art)
         self.remastered = set()     # the room textures drawn from the remaster (remaster_art)
+        self.shaded = None  # the PlayStation's pictures under the remaster's (ps1_art)
         self.plain = None   # the room textures' sources before room_art's rework (shade_source)
         self.blob = bytearray()
         self.obj_off = self.add_segment(lvl.object_tex_data)
@@ -2182,7 +2205,17 @@ class TextureTable:
         for i, t in enumerate(self.lvl.room_textures):
             if "derived" not in t:
                 groups.setdefault(t["sub"][0] * 8, []).append(i)
-        kept, diffs, by_looks, remastered = [], [], [], []
+        kept, diffs, by_looks, remastered, redrawn = [], [], [], [], []
+
+        def draw(offset, members, texels, colors, held):
+            colors, pixels = [ps1art.lit(c, held) for c in colors], texart.pack_texels(texels)
+            self.sub[offset:offset + len(pixels)] = pixels
+            for i in members:
+                colr = self.sources[i][2]
+                self.sources[i] = (pixels, tuple(colors), colr, False)
+                for level in range(ROOM_TABLES):
+                    struct.pack_into(">16H", self.blob, colr + level * TABLE_BYTES, *colors)
+
         for offset, members in groups.items():
             t = self.lvl.room_textures[members[0]]
             w, h = t["w"] * 2, t["h"] * 2
@@ -2215,19 +2248,22 @@ class TextureTable:
             texels, colors, d = found
             diffs.append(d)
             drawn = remaster_art().get(members[0])
-            if drawn is not None and not transparent and drawn.shape[:2] == texels.shape:
-                texels, colors = texart.kmeans_fit(drawn, np.ones(texels.shape, bool), False, 0)
+            solid = np.ones(texels.shape, bool)
+            if drawn is not None and transparent:       # its own holes, or one that has none although it may
+                solid = drawn[..., 3] >= .5 if drawn.shape[2] == 4 else solid
+                if drawn.shape[2] == 3 and (texels == 0).any():
+                    drawn = None
+            draw(offset, members, texels, colors, held)
+            if drawn is not None and drawn.shape[:2] == texels.shape:
+                redrawn.append((offset, members, *texart.kmeans_fit(drawn[..., :3], solid, transparent, 0), held))
                 remastered += members
-            colors = [ps1art.lit(c, held) for c in colors]
-            pixels = texart.pack_texels(texels)
-            self.sub[offset:offset + len(pixels)] = pixels
-            for i in members:
-                colr = self.sources[i][2]
-                self.sources[i] = (pixels, tuple(colors), colr, False)
-                for level in range(ROOM_TABLES):
-                    struct.pack_into(">16H", self.blob, colr + level * TABLE_BYTES, *colors)
         self.derived_follow()
         if remastered:
+            # the remaster's last: they fade as the PlayStation's they replace, in as many tables of shades
+            self.shaded = list(self.sources[:len(self.lvl.room_textures)])
+            for one in redrawn:
+                draw(*one)
+            self.derived_follow()
             print(f"{self.lvl.name}: {len(remastered)} room textures the remaster's")
         self.remastered = set(remastered)
         if ps1:
@@ -2243,7 +2279,7 @@ class TextureTable:
         sharing texels must share their table. Call after the rooms are
         packed (faces mark textures see-through) and before pack."""
         if not hue_rows():
-            self.plain = list(self.sources[:len(self.lvl.room_textures)])
+            self.plain = list(self.shaded or self.sources[:len(self.lvl.room_textures)])
         groups = {}
         for i, t in enumerate(self.lvl.room_textures):
             if "derived" not in t:
@@ -2291,7 +2327,7 @@ class TextureTable:
 
     def shade_source(self, i):
         """The picture (its 4-bit pixels) and colours room texture i's shades are fitted to: its own, or before
-        room_art's rework, so a level with it fades as the one without and needs no more tables of shades."""
+        room_art's rework and the remaster's pictures, so a level with it fades as the one without and needs no more tables of shades."""
         return (self.plain or self.sources)[i][:2]
 
     def shade_adds(self, i, rows):
@@ -2302,7 +2338,7 @@ class TextureTable:
             rows = texart.texels_of(bytes(pixels), t["w"] * 2, t["h"] * 2).tolist()
         return planepack.rebase_adds(colors, rows, planepack.level_curve(self.lvl.name))
 
-    def shade_tables(self):
+    def shade_tables(self, most=256):
         """The room textures' shades as the game reads them after the .SUB (planepack.shade_tables), or only their
         length where the light isn't the PlayStation's or the hue rows fade. Call after pack."""
         off = os.environ.get("PS1_LIGHTING") != "1" or os.environ.get("NO_REBASE") == "1" or hue_rows()
@@ -2315,7 +2351,7 @@ class TextureTable:
             counts = np.bincount(texart.texels_of(bytes(pixels), t["w"] * 2, t["h"] * 2).ravel(), minlength=16)
             sources.append((colors, counts.tolist(), bool(self.entries[i][3] & TEX_ATTR_DARK_ROCK),
                             planepack.level_curve(self.lvl.name)))
-        return planepack.shade_tables(sources)
+        return planepack.shade_tables(sources, most)
 
     def derived_follow(self):
         """Each derived room texture (split_faces) as its parent now stands: its texels cut from the parent's, its
@@ -2724,10 +2760,16 @@ class Packer:
                 flags = (ftype << FACE_TYPE_SHIFT) | self.textures.room(tex, transp)
                 if i in rest and (v0, v1, v2, v3) in under:
                     flags |= FACE_UNDER_KEPT | (FACE_LID if (v0, v1, v2, v3) in lids else 0)
+                if lvl.name in TIGHT_LEVELS:
+                    out.raw(tight_face(flags, v0, v1, v2, v3))
+                    continue
                 out.pack("I4H", flags, v0 * VERTEX_SIZE, v1 * VERTEX_SIZE, v2 * VERTEX_SIZE, v3 * VERTEX_SIZE)
 
             triangles = out.align4()
             for v0, v1, v2, tex in [t for t in room.triangles if t not in dip_triangles] + list(dip_triangles):
+                if lvl.name in TIGHT_LEVELS:
+                    out.raw(tight_face((FACE_TYPE_FT << FACE_TYPE_SHIFT) | self.textures.room(tex, False), v0, v1, v2, 0))
+                    continue
                 out.pack("I4H", (FACE_TYPE_FT << FACE_TYPE_SHIFT) | self.textures.room(tex, False),
                          v0 * VERTEX_SIZE, v1 * VERTEX_SIZE, v2 * VERTEX_SIZE, 0)
 
@@ -2839,6 +2881,8 @@ class Packer:
         else:
             if tex >= len(lvl.object_textures):
                 raise ValueError(f"mesh {mesh_index}: texture {tex} out of range")
+            if lvl.object_textures[tex].get("flip"):
+                attr ^= TEX_ATTR_FLIP_H
             if tex in self.no_fast:
                 attr |= TEX_ATTR_NO_FAST
             index = self.textures.object(tex, variant, attr)
@@ -3097,6 +3141,8 @@ class Packer:
         art = crystalart.bake(lvl, self.textures.sources, os.environ.get("CRYSTAL_PNG"))
         if art is None:
             return None
+        if lvl.name in TIGHT_LEVELS:
+            art = art[:1]       # 2 KB each: the rooms round one in them all
         textures = self.textures.dynamic(art[0][2], CRYSTAL_FACE, CRYSTAL_FACE, len(tris), TEX_ATTR_UNLIT)
         return {"mesh": model["start"], "textures": textures, "triangles": tris, "rings": art,
                 "normals": [[max(-127, min(127, c >> 7)) for c in n] for n in mesh.normals]}
@@ -3469,7 +3515,7 @@ class Packer:
         self.sfx, offsets = self.sounds.build()
         out.pack(f"{len(offsets)}I", *offsets)
 
-        header = struct.pack(">I14H", 0x53415431,     # 'SAT1'
+        header = struct.pack(">I14H", 0x53415432 if lvl.name in TIGHT_LEVELS else 0x53415431,     # 'SAT2' (common.h), 'SAT1'
             0, len(lvl.rooms), len(lvl.models), len(lvl.mesh_offsets), len(lvl.static_meshes),
             len(lvl.sprite_sequences), len(lvl.sound_sources), len(lvl.boxes), textures_count,
             len(lvl.sprite_textures), len(lvl.items), len(lvl.cameras), len(lvl.camera_frames), len(offsets) // 2)
@@ -3625,6 +3671,9 @@ def s32(v):
     return v - 0x100000000 if v >= 0x80000000 else v
 
 
+GLYPH_PLUS = 75         # openlara/draw.h char_map
+
+
 def borrow_title_glyphs(lvl, data_dir):
     """The levels' fonts stop short of the passport's arrow glyphs ($l, $m),
     which only TITLE has: copy the missing ones in. The font's sprites must be
@@ -3636,6 +3685,14 @@ def borrow_title_glyphs(lvl, data_dir):
     title = trsat.load(data_dir, "TITLE")
     _, count, start = lvl.sprite_sequences[seq]
     _, title_count, title_start = next(s for s in title.sprite_sequences if s[0] == ITEM["GLYPHS"])
+    # Four levels (2, 4, 5, 10C) have a bracket where the others have the plus, the last letter of Remix+
+    data = bytearray(lvl.sprite_tex_data)
+    own, plus = lvl.sprite_textures[start + GLYPH_PLUS], title.sprite_textures[title_start + GLYPH_PLUS]
+    if own["l"] != plus["l"]:
+        for key, size in (("tile", plus["w"] * plus["h"] // 2), ("clut", 32)):
+            data[own[key] * 8:own[key] * 8 + size] = title.sprite_tex_data[plus[key] * 8:plus[key] * 8 + size]
+        own.update({key: plus[key] for key in "ltrb"})
+        lvl.sprite_tex_data = bytes(data)
     if count >= title_count:
         return
 
@@ -4151,10 +4208,16 @@ def wet_textures(lvl):
             lvl.room_textures.append(dict(lvl.room_textures[tex], wet=True))
             lvl.room_textures[tex]["twin"] = of[tex]
         return of[tex]
+    # where there are too many for the renderer, those on the fewest faces stay the dry rooms'
+    used = collections.Counter(tex for room in lvl.rooms if room.flags & 1
+                               for tex in [q[4] for q in room.quads] + [t[3] for t in room.triangles] if tex not in animated)
+    dry = {tex for tex, _ in used.most_common()[max(WET_TEXTURES - len(lvl.room_textures), 0):]}
+    if dry:
+        print(f"{lvl.name}: {len(dry)} textures of water's rooms, {sum(used[t] for t in dry)} faces of {sum(used.values())}, the dry rooms'")
     for room in lvl.rooms:
         if room.flags & 1:
-            room.quads = [(*q[:4], own(q[4]), *q[5:]) for q in room.quads]
-            room.triangles = [(*t[:3], own(t[3]), *t[4:]) for t in room.triangles]
+            room.quads = [(*q[:4], q[4] if q[4] in dry else own(q[4]), *q[5:]) for q in room.quads]
+            room.triangles = [(*t[:3], t[3] if t[3] in dry else own(t[3]), *t[4:]) for t in room.triangles]
     under = len(of)
     seen = {i for i, room in enumerate(lvl.rooms) if room.flags & 1}
     for _ in range(WET_SIGHT):
@@ -4277,6 +4340,9 @@ def main():
     if ps1_art or BASE_LIGHT is not None:
         ps1_objects(lvl, ps1_art)
     ps1_flat = ps1art.flat_colours(ps1_art) if ps1_art else None
+    if os.environ.get("REMASTER_CREATURES"):
+        creatureart.skinned(lvl, os.environ["REMASTER_CREATURES"], lambda c: ps1art.lit(c, BASE_LIGHT),
+                          int(os.environ.get("CREATURES_EXTRA", "0")))
     braid.add(lvl, lambda c: flat_colour(c, ps1_flat))
     packer = Packer(lvl, sounds, os.environ.get("OBJECT_ART") == "1", ps1_art)
     data = packer.crystal_rings(packer.pack())
@@ -4290,8 +4356,10 @@ def main():
         f.write(packer.textures.blob)
     sub_path = os.path.splitext(out_path)[0] + ".SUB"
     detail = packer.textures.detail_set()
+    if len(lvl.room_textures) > WET_TEXTURES:
+        raise SystemExit(f"error: {name}: {len(lvl.room_textures)} room textures, {WET_TEXTURES} at most (renderer/frame.h)")
     with trsat.write_new(sub_path) as f:
-        f.write(detail + packer.textures.shade_tables())
+        f.write(detail + packer.textures.shade_tables(SHADE_TABLES_TIGHT if lvl.name in TIGHT_LEVELS else 256))
     spare = vram_check(name, len(packer.textures.blob), len(detail), len(lvl.item_tex_data))
     sfx_path = os.path.splitext(out_path)[0] + ".SFX"
     with trsat.write_new(sfx_path) as f:

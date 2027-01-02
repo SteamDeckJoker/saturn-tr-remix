@@ -279,7 +279,20 @@ const uint8_t gHueStrengths[HUE_STRENGTHS] = { 32, 22, 15, 10, 7, 5, 3, 2 };
 #define HUE_CODE0   40
 #define HUE_WHOLE   8           // strength 0's blue: priority register 2 for 1, not mixed
 #define HUE_FINE    456         // a quarter coarse entry in fine ones, of 1024: log 1.1 / log 1.055 / 4
-static const int16_t kHueStrengthCodes[HUE_STRENGTHS] = { 0, -16, -32, -49, -64, -78, -99, -116 };     // 4 log1.1(s / 32)
+// Colour RAM's rows have their colours to the power HUE_CONTRAST, 5/4 (render.cpp hueContrast), so an entry up or down
+// them is that much more light, and every code from the neutral light is divided by it.
+static const int16_t kHueStrengthCodes[HUE_STRENGTHS] = { 0, -13, -26, -39, -51, -62, -79, -93 };     // 4 log1.1(s / 32) / (5/4)
+#define HUE_FULL    31          // the packed code of the PlayStation's light 16, a texture as it is
+
+// A packed code as the rows take it: light past HUE_FULL brightens half as much (as render.cpp litLevels).
+static int32_t contrastCode(int32_t c)
+{
+    if (c == 255)
+        return c;
+    if (c < HUE_FULL)
+        c = HUE_FULL - ((HUE_FULL - c) >> 1);
+    return HUE_CODE0 + (c - HUE_CODE0) * 4 / 5;
+}
 static_assert(ROOM_SHADES == 128, "tools/huerows.py ROOM_SHADES: a shade a quarter of a level");
 HueShading gHue asm("_gHue");
 
@@ -326,7 +339,7 @@ LEVEL_START void facesHueInit(uint8_t* memory, const uint8_t* levelCodes, uint32
     const HueRow** shadeRows = (const HueRow**)(shadeHeader + HUE_HEADER);
     uint8_t* codes = (uint8_t*)(shadeRows + ROOM_SHADES);
     for (int32_t s = 0; s < ROOM_SHADES; s++) {
-        codes[s] = levelCodes[s];
+        codes[s] = uint8_t(contrastCode(levelCodes[s]));
     }
     for (int32_t r = 0; r < HUE_ROWS_EACH; r++)
     {

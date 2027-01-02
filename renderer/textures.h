@@ -35,6 +35,8 @@ struct TextureQueue
 struct TextureSet
 {
     const uint8_t* data;
+    const uint8_t* tail;    // the data from tailAt on, in another memory (saturn/os.cpp osLoadLevel); a texture that
+    uint32_t tailAt;        // begins there or before is whole in data. No tail: past all of the data
     uint32_t levels[3];     // each level's offset in data: full res, half, quarter
     uint32_t dataSize;      // the full-res set's bytes
     int32_t pools[3];       // each level's pool's slots

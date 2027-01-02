@@ -477,6 +477,14 @@ void* verticesRoomsRoom(uint32_t &bytes)
     return gRoomRotated;
 }
 
+#define PACKED_LONGWORDS    (MAX_DRAW_SHADOWS * SHADOW_VERTICES / 4 * 6 + 10)
+
+LEVEL_START uint32_t verticesBytes(const MeshStore* store)
+{
+    return PACKED_LONGWORDS * 4 + (store->recordCount + MAX_DRAW_SHADOWS) * sizeof(MeshParts) +
+           (VIEW_EXACT + 1 + DIV_ENTRIES - DIV_SCALED_FROM + VERTICES_FAR_LAST + 1 - VERTICES_FAR_FIRST) * sizeof(uint16_t);
+}
+
 LEVEL_START_LOW const char* verticesInit(const VerticesLevel &level)
 {
     gStore = (const uint8_t*)level.store;
@@ -487,12 +495,11 @@ LEVEL_START_LOW const char* verticesInit(const VerticesLevel &level)
 
     // each mesh's parts from its record; the shadows' slots, their groups
     // made each frame (and room for what meshrot.dsp reads past the last)
-    uint32_t packedLongwords = MAX_DRAW_SHADOWS * SHADOW_VERTICES / 4 * 6 + 10;
-    gMeshPacked = (uint32_t*)level.alloc(packedLongwords * 4);
+    gMeshPacked = (uint32_t*)level.alloc(PACKED_LONGWORDS * 4);
     gParts = (MeshParts*)level.alloc((gMeshCount + MAX_DRAW_SHADOWS) * sizeof(MeshParts));
     if (!gMeshPacked || !gParts)
         return "no room for the meshes' parts";
-    memset(gMeshPacked, 0, packedLongwords * 4);
+    memset(gMeshPacked, 0, PACKED_LONGWORDS * 4);
     for (uint32_t m = 0; m < gMeshCount; m++)
     {
         const uint8_t* mesh = gStore + records[m];

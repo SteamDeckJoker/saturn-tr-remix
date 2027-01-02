@@ -570,6 +570,11 @@ PS1_BASE = 13
 PS1_KNEE = 4
 
 
+def lit_levels(above):
+    """The levels a light this far above PS1_BASE adds: half a level a light (render.cpp litLevels, which says why)."""
+    return min(int((above + 1) // 2) if above == int(above) else above / 2, 15)
+
+
 def gouraud_add(level):
     """What VDP1's gouraud adds to each channel at a light level of 0 .. 31: by the game's light table
     for the light being packed (PS1_LIGHTING, read now: a builder's process packs both sets)."""
@@ -577,7 +582,7 @@ def gouraud_add(level):
         return level - GOURAUD_NEUTRAL
     if level < PS1_KNEE:
         return level * (PS1_KNEE + 16 - PS1_BASE) / PS1_KNEE - GOURAUD_NEUTRAL
-    return min(level + 16 - PS1_BASE, 31) - GOURAUD_NEUTRAL
+    return lit_levels(level - PS1_BASE) if level > PS1_BASE else level + 16 - PS1_BASE - GOURAUD_NEUTRAL
 
 
 # Levels whose room textures all fade by one curve, so a colour two of them share is drawn alike on
@@ -682,7 +687,7 @@ def rock_adds(colours, rows):
 def rebase_adds(colours, rows, curve=None):
     """What the game's room shades add to each channel at light 0 .. 31 for a texture of these
     colours and texels (saturn/render.cpp rebaseInit, OPEN_ISSUES 398). With the PlayStation's light:
-    above the light that leaves its table as it is a level brighter a light; below it the steps of
+    above the light that leaves its table as it is half a level brighter a light; below it the steps of
     rebase_curve, or the level's curve (LEVEL_CURVES) when given. Otherwise, or NO_REBASE=1,
     gouraud_add's."""
     if os.environ.get('NO_REBASE') == '1' or os.environ.get('PS1_LIGHTING') != '1':
@@ -693,7 +698,7 @@ def rebase_adds(colours, rows, curve=None):
             for i in row:
                 counts[i] += 1
         curve = rebase_curve(colours, counts)
-    return [-curve[level] if level < PS1_BASE else min(level - PS1_BASE, 31 - GOURAUD_NEUTRAL) for level in range(LEVELS)]
+    return [-curve[level] if level < PS1_BASE else lit_levels(level - PS1_BASE) for level in range(LEVELS)]
 
 
 def shade_picks(colours, counts):
@@ -715,10 +720,11 @@ def shade_picks(colours, counts):
     return picks
 
 
-def shade_tables(sources):
+def shade_tables(sources, most=256):
     """What the game reads of the room textures' shades (saturn/os.cpp osShadeTables, render.cpp rebaseInit), the
     end of a level's .SUB. sources: each room texture's (colours, how many texels take each, whether a dark rock, the
-    level's curve or None), or None for one with no texels of its own. Textures of the same steps and picks share a table."""
+    level's curve or None), or None for one with no texels of its own. Textures of the same steps and picks share a table.
+    most: how many tables at most; a texture's is a byte."""
     place, table_of = {}, []
     for source in sources:
         if not source:
@@ -729,11 +735,25 @@ def shade_tables(sources):
             steps = [-a for a in rock_adds(colours, np.repeat(np.arange(16), counts))]
         else:
             steps = list(curve or rebase_curve(colours, counts))
-            steps += [-min(light - PS1_BASE, 15) for light in range(PS1_BASE + 1, LEVELS)]
+            steps += [-lit_levels(light - PS1_BASE) for light in range(PS1_BASE + 1, LEVELS)]
         table = struct.pack(">B33b15B", rock, *steps, steps[-1], *shade_picks(colours, counts))
         table_of.append(place.setdefault(table, len(place)))
-    if len(place) > 256:
-        raise ValueError(f"{len(place)} tables of room shades: a texture's is a byte")
+    if len(place) > most:       # the least different of them, by all but the picks, made one
+        print(f"{len(place)} tables of room shades, {len(place) - most} drawn by the nearest of the others")
+        tables = list(place)
+        steps = np.array([struct.unpack_from(">34b", t) for t in tables], int)
+        gone = {}
+        while len(tables) - len(gone) > most:
+            left = [i for i in range(len(tables)) if i not in gone]
+            apart = np.abs(steps[left][:, None] - steps[left][None]).sum(2) + 10 ** 6 * np.eye(len(left), dtype=int)
+            i, k = divmod(int(apart.argmin()), len(left))
+            gone[left[max(i, k)]] = left[min(i, k)]
+        number = {i: n for n, i in enumerate(i for i in range(len(tables)) if i not in gone)}
+
+        def kept(i):
+            return kept(gone[i]) if i in gone else number[i]
+        table_of = [kept(i) for i in table_of]
+        place = {tables[i]: n for i, n in number.items()}
     out = struct.pack(">2H", len(table_of), len(place)) + bytes(table_of)
     out += bytes(-len(out) % 4) + b"".join(place)
     out += bytes(-len(out) % 4)

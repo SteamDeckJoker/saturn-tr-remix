@@ -127,6 +127,7 @@ struct VerticesLevel
     void* (*alloc)(uint32_t bytes);
 };
 const char* verticesInit(const VerticesLevel &level);
+uint32_t verticesBytes(const MeshStore* store);    // what it takes from alloc, but for alloc's own rounding
 
 // The rooms' rotations (and their bytes), 16-byte aligned: free from the last room projected of a frame, and of
 // those projected ahead, to the next frame with rooms.

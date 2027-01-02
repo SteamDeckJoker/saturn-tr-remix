@@ -159,10 +159,10 @@ keys DOWN+B 2
 wait 30
 keys DOWN+B 2
 keys B 40
-keys L 45
+keys Y 45
 wait 18
 keys UP 48
-keys L 30
+keys Y 30
 wait 15
 keys UP 300
 end

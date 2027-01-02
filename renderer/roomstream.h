@@ -27,7 +27,18 @@ struct StreamSource
     int16_t yBottom;
     uint8_t xSectors, zSectors;
     bool pair;              // a flip map swaps it for another
+    bool tight;             // its faces are TightFaces
 };
+
+// A face of a level short of memory (tools/pack_level.py tight_face): a's upper half the face's flags' lower, 0x8000 its
+// FACE_UNDER_KEPT, 0x4000 its FACE_LID, its corners' numbers in 11 bits each, the first's and the fourth's upper 3 in a.
+struct TightFace
+{
+    uint32_t a, b;
+};
+
+// count of them as the renderer draws them
+void looseFaces(RoomQuad* to, const TightFace* from, uint32_t count);
 typedef void (*StreamSourceOf)(uint32_t room, StreamSource &source);
 
 // The block (bytes of it, a multiple of 16; 0: every room drawn from where geometry says, as without this),

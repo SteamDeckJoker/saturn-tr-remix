@@ -393,11 +393,11 @@ void pickupsClear()
 static void drawPickups()
 {
     // the ticks since the last frame, from the level's clock; none drawn
-    // after a gap (retail's: 1 to 59)
+    // after a gap (retail's: 1 to 59; 0 is 60 fps' second frame of a tick)
     static uint32 last;
     uint32 elapsed = gSaveGame.time - last;
     last = gSaveGame.time;
-    if (elapsed - 1 >= 59)
+    if (elapsed >= 60)
         return;
 
     const int32 step = FRAME_WIDTH / 10;

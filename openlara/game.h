@@ -9,9 +9,11 @@
 #include "nav.h"
 #include "level.h"
 #include "inventory.h"
+#include "museum.h"
 
 EWRAM_DATA LevelID gNextLevel = LVL_MAX;
 EWRAM_DATA uint32 gLevelStarts;     // levels, saves and cutscenes started: the clock restarts after each
+EWRAM_DATA int32 gEnemySlots = MAX_ENEMIES;
 EWRAM_DATA Nav::Cell* gLaraNavCells;  // the players' path searches' cells, a level's boxes each (gameLoadLevel)
 static bool gSavePromptDue;     // the level's end asks "Save Game?" before the next loads
 static bool gStatsDue;          // and before that shows the finished level's statistics
@@ -267,8 +269,21 @@ static bool statsBeforeCutscene(LevelID id)
 
 uint8 gFinished;    // the game has been finished: by a save read or in this sitting. Every save holds it (os.cpp)
 
-void nextLevel(LevelID next)
+#ifdef __SATURN__
+#define LEVEL_LOW   __attribute__((section(".lowcode.level"), noinline))    // (INVENTORY_LOW's reason; an inline's section can't hold it)
+#else
+#define LEVEL_LOW
+#endif
+LEVEL_LOW void nextLevel(LevelID next)
 {
+    if (gMuseum >= 0)
+    {
+        if (next == LVL_TR1_TITLE) {
+            gameStartLevel(next);
+        }
+        return;     // (Larson's death ends a level)
+    }
+
     // a level's end: what she takes into the next level she plays (retail's
     // CreateStartInfo, past the cutscene between), which is reached now; her
     // position saved before is behind her (retail clears start[21]). Coming
@@ -278,7 +293,10 @@ void nextLevel(LevelID next)
     // play level past any cutscene between (retail's level-complete
     // sequencer, 060163d8), or after the Pyramid before the ending; the
     // Mines' before its cutscene (statsBeforeCutscene)
-    if (next > gLevelID && next != LVL_LOAD && isPlayLevel(gLevelID) && gLevelID != LVL_TR1_GYM)
+    // Unfinished Business' four levels follow one another and end at the title (the last one's next is LVL_LOAD)
+    const bool expansion = gLevelID > LVL_TR1_10C && next == gLevelID + 1;
+    const bool expansionEnd = expansion && gLevelID == LVL_TR1_END2;
+    if (next > gLevelID && (next != LVL_LOAD || expansionEnd) && isPlayLevel(gLevelID) && gLevelID != LVL_TR1_GYM)
     {
         gLevelStats.time = gSaveGame.time;
         gLevelStats.kills = gSaveGame.kills;
@@ -299,7 +317,7 @@ void nextLevel(LevelID next)
         gSavePromptDue = true;
     }
 
-    if (next > gLevelID && next <= LVL_TR1_10C)
+    if (next > gLevelID && (next <= LVL_TR1_10C || (expansion && !expansionEnd)))
     {
         if (isPlayLevel(gLevelID) && gLevelID != LVL_TR1_GYM && players[0])
         {
@@ -314,7 +332,10 @@ void nextLevel(LevelID next)
     }
 
 #if defined(__SATURN__) // the Saturn has every level, and the ending
-    if (next > LVL_TR1_10C && next < LVL_LOAD)
+    if (expansionEnd) {
+        next = LVL_TR1_TITLE;
+    }
+    else if (next > LVL_TR1_10C && next < LVL_LOAD && gLevelID <= LVL_TR1_10C)
     {
         osGameComplete();
         next = LVL_TR1_TITLE;
@@ -338,6 +359,7 @@ void startInfoModify(LevelID id);   // inventory.h (not in common.h: the packer 
 
 void gameStartLevel(LevelID id)
 {
+    gMuseum = -1;       // (museumStart sets it again)
     if (gProgress.bonus && isPlayLevel(id)) {
         startInfoModify(id);
     }
@@ -421,8 +443,6 @@ void progressGraphics()
         gReverb = !(gProgress.shadows >> 3 & 1);
     if (!(gGraphicsChanged & GRAPHICS_FPS60))
         gFps60 = !(gProgress.shadows >> 4 & 1);
-    if (!(gGraphicsChanged & GRAPHICS_READOUT))
-        gShowFps = gProgress.shadows >> 5 & 1;
     renderShadows();
 }
 
@@ -678,11 +698,12 @@ void gameLoadLevel(const void* data)
     // from the low work RAM the level leaves: the creatures' and Lara's path
     // searches (hers follows water currents), a cell a box each, then all the
     // rest for the rooms' changeable sectors
-    Nav::Cell* cells = (Nav::Cell*)osLowAlloc((MAX_ENEMIES + MAX_PLAYERS) * level.boxesCount * sizeof(Nav::Cell));
-    for (int32 i = 0; i < MAX_ENEMIES; i++) {
-        enemiesExtra[i].nav.cells = cells + i * level.boxesCount;
+    gLaraNavCells = (Nav::Cell*)osCellsAlloc(MAX_PLAYERS * level.boxesCount * sizeof(Nav::Cell));
+    // (up to 14 KB each in the Egypt of the expansion, and its doors' and blocks' sectors need the room)
+    gEnemySlots = level.version == PKD_TIGHT && level.boxesCount > 1500 ? MAX_ENEMIES - 1 : MAX_ENEMIES;
+    for (int32 i = 0; i < gEnemySlots; i++) {
+        enemiesExtra[i].nav.cells = (Nav::Cell*)osCellsAlloc(level.boxesCount * sizeof(Nav::Cell));
     }
-    gLaraNavCells = cells + MAX_ENEMIES * level.boxesCount;
     void renderLevelLow();      // saturn/render.cpp: the renderer's own, the items' eased light
     renderLevelLow();
 #ifdef PAL_BLEND
@@ -801,8 +822,24 @@ void startLevel(LevelID id)
     sndStop();
     sndFreeSamples();
 
+    // the creature museum's Lara has no gun, and what the progress has of its level stays as it was
+    const bool museum = gMuseum >= 0;
+    StartInfo &start = gProgress.starts[id];
+    const StartInfo kept = start;
+    if (museum)
+    {
+        memset(&start, 0, sizeof(start));
+        start.gun = WEAPON_NONE;
+    }
+
     const void* data = osLoadLevel(id);
     gameLoadLevel(data);
+
+    if (museum)
+    {
+        start = kept;
+        museumLevel();
+    }
 
     if (id == LVL_TR1_TITLE)
     {
@@ -870,6 +907,9 @@ void updateItems()
             if (players[i]) {
                 players[i]->update();
             }
+        }
+        if (museumOpen()) {
+            museumUpdate();
         }
     }
 }
@@ -1095,7 +1135,10 @@ void gameRender()
                 }
             #endif
 
-                if (players[i])
+                if (museumOpen()) {
+                    museumDraw();
+                }
+                else if (players[i])
                 {
                     drawHUD(players[i]);
                 }

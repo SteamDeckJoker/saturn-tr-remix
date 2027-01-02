@@ -3,6 +3,7 @@
 #include "draws.h"
 #include "platform.h"
 #include "rays.h"
+#include "shadows.h"
 #include "bodies.h"
 #include "pose.h"
 #include "rooms.h"
@@ -535,6 +536,7 @@ void frameNextWait()
 
 static int32_t gMeshesUsed = MAX_CMDS / 2;  // the draws' commands, the last frame's
 static int32_t gRoomsUsed = MAX_CMDS / 2;   // the rooms' commands, the last scene frame's
+uint32_t gShimmerFrame;
 static volatile int32_t gSlaveShimmers;     // the shimmers the slave made last frame: this frame's may be the master's
 
 // The list built, as frameUpload takes it: the rooms' slots, the draws'
@@ -633,7 +635,7 @@ static __attribute__((section(".slavefaces"), noinline, optimize("Os"))) bool sl
     const DrawScene &d = drawsList().draws[i];
     if (!SLAVE_FACES || gJoin != facesJoinPairs)
         return false;
-    if (d.flags & FACE_ON_TOP || (d.flags & FACE_GRID && (d.flags & LEAD_FLAGS) != LEAD_ASKED))
+    if (d.type == DRAW_SHADOW || d.flags & FACE_ON_TOP || (d.flags & FACE_GRID && (d.flags & LEAD_FLAGS) != LEAD_ASKED))
         return false;
     for (int32_t k = 0; k < gHintedCount; k++)
     {
@@ -947,7 +949,7 @@ static void slaveRooms(void*)
     // out of the cache
     stageBegin(STAGE_SLAVE_SHIMMERS);
     *uncached(&gSlaveShimmers) = facesShimmersFrame(gFrameRooms, gFrameRoomCount, roomsLevelTable(), roomsGeometryTable(),
-                                                    fades, gRoomList, gRoomRun.frame);
+                                                    fades, gRoomList, *uncached(&gShimmerFrame));
     stageEnd(STAGE_SLAVE_SHIMMERS);
 #endif
     if (!dspBusy()) {
@@ -1285,6 +1287,9 @@ static FrameTimes stagesTogether(const FrameCalls* calls, const FrameDraws* give
         if (windowed && gUnionClip) {
             frameUnionMark(first, (Command*)gMeshList.cmd);
         }
+        if (d.type == DRAW_SHADOW && gShadowFaceCount < MAX_SHADOW_FACES) {
+            gShadowFaces[gShadowFaceCount++] = { uint16_t(i), uint16_t(first - gFrameCmds), uint16_t((Command*)gMeshList.cmd - first) };
+        }
     }
     if (lead) {
         frameLeadBack(lead);
@@ -1296,7 +1301,7 @@ static FrameTimes stagesTogether(const FrameCalls* calls, const FrameDraws* give
     {
         stageBegin(STAGE_SHIMMERS);
         facesShimmersFrame(gFrameRooms, gFrameRoomCount, roomsLevelTable(), roomsGeometryTable(),
-                           roomsFadesOf(gFrameRooms), gMeshList, gRoomTextures.frame);
+                           roomsFadesOf(gFrameRooms), gMeshList, *uncached(&gShimmerFrame));
         stageEnd(STAGE_SHIMMERS);
     }
 #endif
@@ -1550,6 +1555,9 @@ void framePlan(int32_t bias, bool posed, bool started)
     }
     verticesPlan(bias + masterPose - X_MAX(slavePose - idle, 0), masterPose, started);
 }
+
+ShadowFaces gShadowFaces[MAX_SHADOW_FACES];
+int32_t gShadowFaceCount;
 
 uint32_t frameBucket(int32_t bucket)
 {

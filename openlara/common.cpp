@@ -10,6 +10,12 @@ EWRAM_DATA TargetInfo tinfo;
 
 EWRAM_DATA int32 gGamma;
 EWRAM_DATA int32 gControlMethod;
+uint32 gMuseumKeys;
+#ifdef START_MUSEUM
+int8 gMuseum = START_MUSEUM;    // testing: the boot in the creature museum, at this piece
+#else
+int8 gMuseum = -1;
+#endif
 #ifndef START_LIGHTING
 #define START_LIGHTING 1    // Remix, where the disc has it; a test's build may start at Original (0) Remix+ (2), Remaster (3) or Remaster+ (4)
 #endif
@@ -35,13 +41,9 @@ EWRAM_DATA uint8 gWidescreen = START_WIDE;
 #endif
 EWRAM_DATA uint8 gReverb = START_REVERB;
 #ifndef START_FPS60
-#define START_FPS60 1       // a test's build may start at 30 (0)
+#define START_FPS60 0       // Frame Cap 30fps On; a test's build may start with it Off (1)
 #endif
 EWRAM_DATA uint8 gFps60 = START_FPS60;
-#ifndef START_READOUT
-#define START_READOUT 0     // a test's build may start with the readout (1)
-#endif
-EWRAM_DATA uint8 gShowFps = START_READOUT;
 EWRAM_DATA uint16 gGraphicsChanged;
 EWRAM_DATA SaveFile gSaveFile;
 
@@ -59,6 +61,7 @@ int16 gViewRotation[9];
 int32 gRandTable[MAX_RAND_TABLE];
 int32 gCaustics[MAX_CAUSTICS];
 int32 gCausticsFrame;
+bool gTickNew = true;
 
 EWRAM_DATA const char* const* STR = STR_EN;
 
@@ -104,6 +107,11 @@ const LevelInfo gLevelInfo[LVL_MAX] = {
     LEVEL_INFO( LEVEL10B  , STR_TR1_LEVEL10B  , TRACK_TR1_PYRAMID   , 3 ),
     LEVEL_INFO( CUT4      , STR_EMPTY         , TRACK_TR1_CUT_4     , 0 ),
     LEVEL_INFO( LEVEL10C  , STR_TR1_LEVEL10C  , TRACK_TR1_PYRAMID   , 3 ),
+    // the expansion Unfinished Business (tools/unfinished.py), on a disc made with it
+    LEVEL_INFO( EGYPT     , STR_TR1_EGYPT     , TRACK_TR1_WIND      , 3 ),
+    LEVEL_INFO( CAT       , STR_TR1_CAT       , TRACK_TR1_WIND      , 4 ),
+    LEVEL_INFO( END       , STR_TR1_END       , TRACK_TR1_PYRAMID   , 2 ),
+    LEVEL_INFO( END2      , STR_TR1_END2      , TRACK_TR1_PYRAMID   , 1 ),
 #else
     //LEVEL_INFO( LEVEL3A   , STR_TR1_LEVEL3A   , TRACK_TR1_CAVES     , 5 ),
     //LEVEL_INFO( LEVEL3B   , STR_TR1_LEVEL3B   , TRACK_TR1_CAVES     , 3 ),

@@ -35,7 +35,7 @@ static void emptySlots()
     }
 }
 
-void detailInit(uint32_t vramStart, const uint8_t* data, uint32_t dataSize)
+void detailInit(uint32_t vramStart, const uint8_t* data, uint32_t dataSize, const uint8_t* tail, uint32_t tailAt)
 {
     uint32_t start = (vramStart + 31) & ~31; // as tools/pack_level.py places item textures
 
@@ -46,6 +46,8 @@ void detailInit(uint32_t vramStart, const uint8_t* data, uint32_t dataSize)
         full = dataSize;
     }
     gSet.data = data;
+    gSet.tail = tail;
+    gSet.tailAt = tail ? tailAt : 0xFFFFFFFF;
     gSet.dataSize = full < DETAIL_DATA_MAX ? full : DETAIL_DATA_MAX;
     gSet.levels[0] = 0;
     gSet.levels[1] = full;
@@ -78,7 +80,8 @@ void detailInit(uint32_t vramStart, const uint8_t* data, uint32_t dataSize)
 
 const uint8_t* detailTexels(uint32_t key)
 {
-    return gSet.data + gSet.levels[0] + key * DETAIL_UNIT;
+    const uint32_t at = gSet.levels[0] + key * DETAIL_UNIT;
+    return at > gSet.tailAt ? gSet.tail + (at - gSet.tailAt) : gSet.data + at;
 }
 
 bool detailMips()

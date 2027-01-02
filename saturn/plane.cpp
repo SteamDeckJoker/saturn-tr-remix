@@ -48,6 +48,10 @@
 
 #include <stdint.h>
 
+#ifdef HUE_ROWS
+extern uint32_t hueContrast(uint32_t colour);     // render.cpp
+#endif
+
 extern "C" int32_t gFocalScale, gFocalScaleY, gFocalScaleZ;
 
 #define CELLS_AT        0x40000     // bank B0: the cells, the table, each line's line colour word, the parameters
@@ -537,7 +541,7 @@ void planeLoaded(uint32_t cellBytes, uint32_t nameBytes)
         volatile uint32_t* colours = vram32(CELLS_AT + cellsOnly);
         volatile uint32_t* cram = (volatile uint32_t*)VDP2_CRAM + colours[0];
         for (uint32_t i = 0; i < colours[1]; i++) {
-            cram[i] = colours[2 + i];
+            cram[i] = hueContrast(colours[2 + i]);
         }
     }
     else

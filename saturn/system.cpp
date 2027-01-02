@@ -222,6 +222,13 @@ extern "C" void vblankInHandler(const uint32_t* irqStack)
     gSync.statAnd &= status;
 #endif
 
+    // a list whose end VDP1 has shown since the last vertical blank, its interrupt still not come: lost (backup.cpp)
+    static uint32_t ended;
+    if (gVdp1State == VDP1_PLOTTING && !gVdp1Drawn && (VDP1_EDSR & EDSR_CEF))
+    {
+        gVdp1Drawn = ended == gPlotsStarted;
+        ended = gPlotsStarted;
+    }
     if (gVdp1State == VDP1_PLOTTING && !gHolding)
     {
         // CEF can still hold the last list's end for a moment after a plot

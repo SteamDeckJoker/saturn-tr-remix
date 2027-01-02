@@ -80,13 +80,13 @@ enum InvSlot {
 
 // Retail's control methods (S_UpdateInput 060374b4, its table at 0x060637fc):
 // what A, B, C, X, Y, Z, L and R do in each, and the Controls page's names.
-// Method 1 has L and R the other way round than retail (L walks, R rolls there):
-// walking is on R, as on the other consoles.
+// Method 1 isn't retail's (Y looks, L walks, R rolls there): L looks, Y rolls and
+// R walks, as on the other consoles.
 enum ControlAction { CTRL_JUMP, CTRL_ACTION, CTRL_DRAW, CTRL_STEP_LEFT, CTRL_LOOK, CTRL_STEP_RIGHT, CTRL_WALK, CTRL_ROLL };
 static const uint16 kControlKeys[8] = { IK_A, IK_B, IK_C, IK_X, IK_Y, IK_Z, IK_L, IK_R };
 static const uint16 kControlInputs[8] = { IN_JUMP, IN_ACTION, IN_WEAPON, IN_STEP_LEFT, IN_LOOK, IN_STEP_RIGHT, IN_WALK, IN_ROLL };
 static const uint8 kControlMethods[3][8] = {
-    { CTRL_JUMP, CTRL_ACTION, CTRL_DRAW, CTRL_STEP_LEFT, CTRL_LOOK, CTRL_STEP_RIGHT, CTRL_ROLL, CTRL_WALK },
+    { CTRL_JUMP, CTRL_ACTION, CTRL_DRAW, CTRL_STEP_LEFT, CTRL_ROLL, CTRL_STEP_RIGHT, CTRL_LOOK, CTRL_WALK },
     { CTRL_JUMP, CTRL_ACTION, CTRL_ROLL, CTRL_LOOK, CTRL_WALK, CTRL_DRAW, CTRL_STEP_LEFT, CTRL_STEP_RIGHT },
     { CTRL_ROLL, CTRL_ACTION, CTRL_JUMP, CTRL_DRAW, CTRL_WALK, CTRL_LOOK, CTRL_STEP_LEFT, CTRL_STEP_RIGHT }
 };
@@ -99,7 +99,8 @@ void osMarkFinished();      // saturn/os.cpp
 enum PassportPage {
     PASSPORT_PAGE_LOAD_GAME,
     PASSPORT_PAGE_RESTART,
-    PASSPORT_PAGE_EXIT_TO_TITLE
+    PASSPORT_PAGE_EXIT_TO_TITLE,
+    PASSPORT_PAGE_EXTRA = PASSPORT_PAGE_EXIT_TO_TITLE   // the title's
 };
 
 struct InvItem
@@ -160,6 +161,8 @@ enum Glow { GLOW_PANEL = 0, GLOW_HEADING = 32, GLOW_CHOSEN = 64, GLOW_UP = 96, G
 void progressGraphics();    // game.h (not in common.h: the packer reads that, and would pack every level again)
 void renderGlow(int32 x, int32 y, int32 width, int32 height, int32 glow, int32 z);
 void renderGlowEdge(int32 x, int32 y, int32 width, int32 height, int32 glow, int32 z);
+
+void startInfoModify(LevelID id);
 
 // Its seldom run code, in the low work RAM (saturn/saturn.ld .lowcode): the high has none to spare
 #ifdef __SATURN__
@@ -224,6 +227,7 @@ struct Inventory
     int32   optionsHeight;
     int32   listFirst;          // the levels' list's first row on show
     bool    listOpen;           // the passport's page has its list of levels up
+    StringID listHeading;       // its heading: STR_START_GAME, what to play; STR_EXTRA, the extras; else levels
 
     int32 gammaWait;            // ticks till held left or right steps the gamma again
     bool controlsShown;         // the Controls page, the title's picture dimmed under it
@@ -651,7 +655,7 @@ struct Inventory
 
     // Retail's level-skip code (06018bf8): the inventory's last eight new
     // inputs, the game's as the control method maps them; step right, look,
-    // step right, look, step left three times, START (Z Y Z Y X X X START with
+    // step right, look, step left three times, START (Z L Z L X X X START with
     // method 1) plays SFX 116, and the passport's Exit to Title then finishes
     // the level. Opening the inventory forgets it, so it's keyed in with the
     // passport open (START closes the ring).
@@ -1242,7 +1246,7 @@ struct Inventory
                 if (passportPage == PASSPORT_PAGE_RESTART)
                     return (page == INV_PAGE_TITLE) ? STR_START_GAME : STR_RESTART_LEVEL;
                 if (passportPage == PASSPORT_PAGE_EXIT_TO_TITLE)
-                    return STR_EXIT_TO_TITLE;
+                    return (page == INV_PAGE_TITLE) ? STR_EXTRA : STR_EXIT_TO_TITLE;
             }
         }
 
@@ -1424,7 +1428,11 @@ struct Inventory
     void onPassport()
     {
         int32 first = hasSave ? PASSPORT_PAGE_LOAD_GAME : PASSPORT_PAGE_RESTART;
+#ifdef NO_LEVEL_STARTS
         int32 last = (page == INV_PAGE_TITLE) ? PASSPORT_PAGE_RESTART : PASSPORT_PAGE_EXIT_TO_TITLE;
+#else
+        int32 last = PASSPORT_PAGE_EXIT_TO_TITLE;   // the title's: Extra
+#endif
 
         if (!listOpen && lara->isKeyHit(IN_RIGHT) && (passportPage < last))
         {
@@ -1463,7 +1471,7 @@ struct Inventory
                 return;     // "No save games!"
 
             if (opt.value == LVL_LOAD) {
-                nextLevel(LVL_LOAD);
+                gameStartLevel(LVL_LOAD);    // not nextLevel: after The Hive, LVL_LOAD is the number of a level's end
             } else {
                 gProgress = fileProgress;   // the saved game's, the level from its start
                 progressGraphics();
@@ -1479,23 +1487,36 @@ struct Inventory
             else if (page == INV_PAGE_TITLE)
             {
 #ifndef NO_LEVEL_STARTS
-                if (!listOpen) {
-                    initStartList();
+                if (!listOpen && gExpansion) {
+                    initChapterList();
                     return;
                 }
-                const LevelID id = LevelID(options[optionIndex].value);
-                if (id != LVL_TR1_1 && levelStartTake(id)) {
-                    gameStartLevel(id);
-                } else
 #endif
-                {
-                    startInfoNewGame();
-                    gameStartLevel(LVL_TR1_1);
-                }
+                startFresh(listOpen ? LevelID(options[optionIndex].value) : LVL_TR1_1);
+            } else if (gMuseum >= 0) {
+                museumStart(gMuseum, gLevelID);
             } else {
                 gameStartLevel(gLevelID);
             }
         }
+#ifndef NO_LEVEL_STARTS
+        else if (page == INV_PAGE_TITLE)    // Extra
+        {
+            if (!listOpen) {
+                initExtraList();
+                return;
+            }
+            if (listHeading != STR_EXTRA) {
+                startFresh(LevelID(options[optionIndex].value));
+            } else if (options[optionIndex].value) {    // a new extra: another value here
+                museumStart(0, LVL_TR1_1);
+            } else {
+                initOptions();
+                initStartList();
+                return;
+            }
+        }
+#endif
         else
         {
             // the level finished instead with the skip code keyed (retail's
@@ -1511,6 +1532,40 @@ struct Inventory
     bool choosesPlus() const
     {
         return gFinished && page == INV_PAGE_TITLE && passportPage == PASSPORT_PAGE_RESTART && !listOpen;
+    }
+
+    // A level begun at the title, without a saved game's
+    void startFresh(LevelID id)
+    {
+#ifndef NO_LEVEL_STARTS
+        if (id > LVL_TR1_10C) {
+            startExpansion(id);
+        } else if (id != LVL_TR1_1 && levelStartTake(id)) {
+            gameStartLevel(id);
+        } else
+#endif
+        {
+            startInfoNewGame();
+            gameStartLevel(LVL_TR1_1);
+        }
+    }
+
+    // A level of Unfinished Business, with the pistols alone; the game's own progress stays as saved
+    void startExpansion(LevelID id)
+    {
+        if (hasSave) {
+            gProgress = fileProgress;
+            progressGraphics();
+        } else {
+            startInfoNewGame();
+        }
+        StartInfo &s = gProgress.starts[id];
+        memset(&s, 0, sizeof(s));
+        s.gun = WEAPON_NONE;
+        startInfoModify(id);
+        s.available = 1;
+        gProgress.position = 0;
+        gameStartLevel(id);
     }
 
     // New Game+: the bonus game from the Caves, the levels a finished game reached still reached
@@ -1533,12 +1588,42 @@ struct Inventory
     // 0602c040): every level the saved game has reached, and after its
     // level "Current Position" if it holds one, chosen first.
 #ifndef NO_LEVEL_STARTS
-    // Start Game at the title: a new game in the Caves, or any play level as the playtest bot reached it in its
-    // 100% run (game.h levelStartTake).
+    // New Game at the title: what to play, each from its first level
+    struct StartChapter {
+        StringID title;
+        uint32   first;     // LevelID
+    };
+
+    void initChapterList()
+    {
+        static const StartChapter START_CHAPTERS[] = {
+            { STR_CHAPTER_TR1,        LVL_TR1_1     },
+            { STR_CHAPTER_UNFINISHED, LVL_TR1_EGYPT }
+        };
+        listOpen = true;
+        listHeading = STR_START_GAME;
+        for (uint32 i = 0; i < sizeof(START_CHAPTERS) / sizeof(START_CHAPTERS[0]); i++) {
+            OPTION(OPT_BUTTON, START_CHAPTERS[i].title, START_CHAPTERS[i].first);
+        }
+    }
+
+    // Extra at the title, the page after New Game
+    void initExtraList()
+    {
+        listOpen = true;
+        listHeading = STR_EXTRA;
+        OPTION(OPT_BUTTON, STR_SELECT_LEVEL, 0);
+        if (gMuseumHere) {
+            OPTION(OPT_BUTTON, STR_MUSEUM, 1);
+        }
+    }
+
+    // Extra's Select Level: any play level as the playtest bot reached it in its
+    // 100% run (game.h levelStartTake), and the expansion's.
     void initStartList()
     {
         listOpen = true;
-        for (int32 id = LVL_TR1_1; id <= LVL_TR1_10C; id++)
+        for (int32 id = LVL_TR1_1; id <= (gExpansion ? LVL_TR1_END2 : LVL_TR1_10C); id++)
         {
             if (gLevelInfo[id].title != STR_EMPTY && id != LVL_TR1_CUT_1 && id != LVL_TR1_CUT_2 &&
                 id != LVL_TR1_CUT_3 && id != LVL_TR1_CUT_4) {
@@ -1555,7 +1640,7 @@ struct Inventory
         int32 chosen = -1;
         if (readSaveProgress(fileProgress, fileLevel))
         {
-            for (int32 id = LVL_TR1_1; id <= LVL_TR1_10C; id++)
+            for (int32 id = LVL_TR1_1; id <= (gExpansion ? LVL_TR1_END2 : LVL_TR1_10C); id++)
             {
                 if (fileProgress.starts[id].available && gLevelInfo[id].title != STR_EMPTY) {
                     OPTION(OPT_BUTTON, gLevelInfo[id].title, id);
@@ -1641,9 +1726,6 @@ struct Inventory
             } else if (opt.str == STR_OPT_FRAME_CAP) {
                 opt.value = gFps60 ^= 1;
                 gGraphicsChanged |= GRAPHICS_FPS60;
-            } else if (opt.str == STR_OPT_DETAIL_FPS) {
-                opt.value = gShowFps ^= 1;
-                gGraphicsChanged |= GRAPHICS_READOUT;
 #ifdef DEBUG_ROWS
             } else if (opt.str == STR_OPT_INVINCIBLE) {
                 opt.value = gInvincible ^= 1;
@@ -1719,7 +1801,15 @@ struct Inventory
         if (listOpen)
         {
             if (lara->isKeyHit(IN_JUMP)) {
+#ifndef NO_LEVEL_STARTS
+                const bool toExtra = page == INV_PAGE_TITLE && passportPage == PASSPORT_PAGE_EXTRA && listHeading != STR_EXTRA;
                 initOptions();
+                if (toExtra) {
+                    initExtraList();
+                }
+#else
+                initOptions();
+#endif
             }
         }
         else if (lara->isKeyHit(IN_JUMP) && (page != INV_PAGE_DEATH || slot != SLOT_PASSPORT))
@@ -2012,6 +2102,7 @@ struct Inventory
         optionsHeight = 4;
         listFirst = 0;
         listOpen = false;
+        listHeading = STR_SELECT_LEVEL;
 
         InvSlot slot = itemsList[itemIndex];
 
@@ -2033,8 +2124,6 @@ struct Inventory
                     optionsHeight += 18;
                     OPTION(OPT_VALUE, STR_OPT_FRAME_CAP, gFps60);
                 }
-                optionsHeight += 18;
-                OPTION(OPT_VALUE, STR_OPT_DETAIL_FPS, gShowFps);
                 optionsHeight += 18;
                 OPTION(OPT_VALUE, STR_REVERBERATION, gReverb);
                 optionsHeight += 18;
@@ -2069,7 +2158,7 @@ struct Inventory
         }
         renderGlowEdge(38, 47, 276, 130, GLOW_PANEL_EDGE, 1);
         renderGlow(40, 49, 272, 16, GLOW_HEADING, 1);
-        drawText(0, 64, STR[STR_SELECT_LEVEL], TEXT_ALIGN_CENTER);
+        drawText(0, 64, STR[listHeading], TEXT_ALIGN_CENTER);
 
         if (listFirst > 0) {
             renderGlow(166, 67, 20, 6, GLOW_UP, 1);
@@ -2100,8 +2189,7 @@ struct Inventory
             case STR_OPT_DETAIL_SHADOWS:    return opt.value ? "Original" : "Mesh";
             case STR_OPT_RESOLUTION:        return opt.value ? "240p" : "Original 224p";
             case STR_OPT_ASPECT:            return opt.value ? "16:9" : "4:3";
-            case STR_OPT_FRAME_CAP:        return opt.value ? "60 fps" : "30 fps";
-            case STR_OPT_DETAIL_FPS:
+            case STR_OPT_FRAME_CAP:        return STR[opt.value ? STR_OFF : STR_ON];     // its value is gFps60
             case STR_REVERBERATION:         return STR[opt.value ? STR_ON : STR_OFF];
             case STR_OPT_DETAIL_VISUAL:     return VISUAL[opt.value];
             case STR_OPT_DETAIL_APPEARANCE: return opt.value ? "Tomb Raider II" : "Tomb Raider";

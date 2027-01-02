@@ -1,0 +1,4 @@
+# EGYPT: what the expansion took over of LEVEL8A and places nowhere, for the room
+unplaced static 10
+unplaced static 11
+unplaced static 32

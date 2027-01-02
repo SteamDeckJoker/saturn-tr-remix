@@ -99,7 +99,7 @@ struct Enemy : ItemObj
 
         int32 index = -1;
 
-        for (int32 i = 0; i < MAX_ENEMIES; i++)
+        for (int32 i = 0; i < gEnemySlots; i++)
         {
             if (!enemiesExtra[i].enemy)
             {
@@ -125,7 +125,7 @@ struct Enemy : ItemObj
                     maxDistQ = X_SQR(d.x >> 8) + X_SQR(d.y >> 8) + X_SQR(d.z >> 8);
                 }
 
-                for (int32 j = 0; j < MAX_ENEMIES; j++)
+                for (int32 j = 0; j < gEnemySlots; j++)
                 {
                     vec3i d = enemiesExtra[j].enemy->pos - viewPos;
                     int32 distQ = X_SQR(d.x >> 8) + X_SQR(d.y >> 8) + X_SQR(d.z >> 8);

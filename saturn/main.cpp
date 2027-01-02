@@ -7,7 +7,6 @@
 #include "fmv.h"
 #include "hw.h"
 #include "input.h"
-#include "readout.h"
 #include "render.h"
 #include "screen.h"
 #include "slave.h"
@@ -346,10 +345,9 @@ static bool gNextHanded;        // the master's: the slave updates the next fram
 static bool gNextDone;          // the master's: this frame's update is the slave's
 static uint32 gNextRan;         // uncached: the slave ran it
 static uint32 gNextTick;        // the tick the updates have run to, at times one past the clock's
-static uint32 gNextTook;        // uncached: the slave's update, FRT ticks
 
 #ifdef PAL_BLEND
-// The Graphics item's Frame Cap at 60: in play each frame starts as soon as the one before it is done, a field after it
+// The Graphics item's Frame Cap 30fps Off: in play each frame starts as soon as the one before it is done, a field after it
 // at the least, and comes on as soon as VDP1 has drawn it. The game keeps its 30 ticks a second of two fields. A frame
 // is given the field it is to show, and runs the ticks there are up to it: an odd field is drawn at its tick, with none
 // to run if the frame before ran it; an even one halfway from the tick before (tween.h). Fields and not ticks going by
@@ -386,7 +384,6 @@ static bool gNextFast;          // the master's: ticks run alone, no frames draw
 
 static void nextFrame()
 {
-    const uint32 from = timerTicks();
     cachePurge();       // the game as the master left it
     traceBegin(TRACE_SLAVE, TR_SLAVE_UPDATE);
     int32 delta = 1;
@@ -448,7 +445,6 @@ static void nextFrame()
         renderWalkAheadSeen(players[0]->extraL->camera.view.room);
         traceEnd(TRACE_SLAVE, TR_SLAVE_WALK);
     }
-    *uncached(&gNextTook) = (timerTicks() - from) & 0xFFFF;
     *uncached(&gNextRan) = 1;
 }
 
@@ -751,6 +747,82 @@ static void __attribute__((unused)) perfFrame(uint32 tick, uint32 span, uint32 s
 }
 #endif
 
+#ifdef TOUR
+#if !defined(PERF_SOAK) || !defined(FLY_TEST)
+#error TOUR=1 needs PERF_SOAK=1 and FLY=1
+#endif
+namespace render { extern uint32_t gRoomsUncopied; }    // renderer/roomstream.cpp
+// Testing: Lara set down in each of the level's rooms in turn, on the floor nearest its middle, and turned to its four
+// sides, with the frames timed at each,
+// for a driver to read.
+#define TOUR_SETTLE 16          // frames from a turn on, not counted
+#define TOUR_FRAMES 8           // ... then these are
+struct TourSpot
+{
+    uint8 blanks, uncopied;     // the vertical blanks they took, 16 at 30 fps; rooms they wanted that had no copy
+    uint16 spare;               // the least a frame had left
+};
+extern TourSpot gTour[MAX_ROOMS][4] asm("_gTour");
+TourSpot gTour[MAX_ROOMS][4];
+extern int32 gTourAt asm("_gTourAt");
+int32 gTourAt = -1;             // room * 4 + side; past the rooms: done. A driver may set another first room in the program
+
+static bool tourPlace(const Room* room, vec3i &pos)
+{
+    const RoomInfo* info = room->info;
+    int32 best = 0x7FFFFFFF;
+    for (int32 x = 1; x < info->xSectors - 1; x++)
+    {
+        for (int32 z = 1; z < info->zSectors - 1; z++)
+        {
+            const Sector* s = room->data.sectors + x * info->zSectors + z;
+            const int32 dx = x * 2 + 1 - info->xSectors, dz = z * 2 + 1 - info->zSectors;
+            if (s->floor == NO_FLOOR || (s->floor - s->ceiling) < 4 || dx * dx + dz * dz >= best)
+                continue;
+            best = dx * dx + dz * dz;
+            pos = _vec3i((info->x << 8) + x * 1024 + 512, s->floor << 8, (info->z << 8) + z * 1024 + 512);
+        }
+    }
+    return best != 0x7FFFFFFF;
+}
+
+static void tourStep()
+{
+    static int32 frame;
+    static uint32 blanks, uncopied;
+    gInvincible = true;
+    if (gTourAt >= level.roomsCount * 4)
+        return;
+    if (gTourAt >= 0)
+    {
+        if (++frame <= TOUR_SETTLE)
+        {
+            blanks = gVblankCount;
+            uncopied = *uncached(&render::gRoomsUncopied);
+            return;
+        }
+        TourSpot &t = gTour[gTourAt >> 2][gTourAt & 3];
+        t.spare = X_MIN(t.spare, gPerfRing[(gPerfRingAt - 1) & 255].spare);
+        if (frame < TOUR_SETTLE + TOUR_FRAMES)
+            return;
+        t.blanks = X_MIN(gVblankCount - blanks, 255u);
+        t.uncopied = X_MIN(*uncached(&render::gRoomsUncopied) - uncopied, 255u);
+    }
+    frame = 0;
+    vec3i pos;
+    while (++gTourAt < level.roomsCount * 4)
+    {
+        if (!tourPlace(rooms + (gTourAt >> 2), pos)) {
+            gTourAt |= 3;
+            continue;
+        }
+        gTour[gTourAt >> 2][gTourAt & 3].spare = 0xFFFF;
+        resetLara(0, gTourAt >> 2, pos, (gTourAt & 3) * ANGLE_90);
+        return;
+    }
+}
+#endif
+
 #if defined(SAVE_SPOT) || defined(LOAD_SPOT)
 // Testing on the Saturn: a spot to come back to without replaying the way there. SAVE_SPOT=1 with a takeover replay
 // saves the game as the takeover comes, to the system memory's own spot file (os.cpp), never the player's save;
@@ -971,7 +1043,6 @@ int main()
             while (int32(gVblankCount - freeFrom) < 0)
             {
                 renderPoll();
-                readoutIdle();
             }
             tick = (gVblankCount - tickDelay) >> 1;
         }
@@ -983,7 +1054,6 @@ int main()
             }
             while ((tick = (gVblankCount - tickDelay) >> 1) == lastTick) {
                 renderPoll();
-                readoutIdle();
             }
             renderTickCame();
         }
@@ -1023,6 +1093,10 @@ int main()
                 }
 #else
                 perfSoakFrame(now - waitFrom, vdp1Wait, gVblankCount - vblankLast, tick);
+#ifdef TOUR
+                perfFrame(tick, (now - frameTop) & 0xFFFF, (now - waitFrom) & 0xFFFF, vdp1Wait,
+                          waitedLast + gStats.slaveWaitTicks, gVblankCount - vblankLast);
+#endif
 #endif
             }
 #ifdef REPLAY_SAMPLES
@@ -1052,7 +1126,6 @@ int main()
             }
         }
 #endif
-        readoutFrame(*uncached(&gNextTook));
 #ifdef PERF_SOAK
         waitedLast = waited;
 #endif
@@ -1075,6 +1148,9 @@ int main()
 #endif
 #else
         flyInputTop();
+#endif
+#ifdef TOUR
+        tourStep();
 #endif
 #if defined(HW_LOG) || defined(PERF_SOAK)
         renderDrawFarStep();
@@ -1151,7 +1227,6 @@ int main()
 
         gStats.updateTicks = ((t1 - t0) & 0xFFFF) - waited;
         gStats.renderTicks = (t2 - t1) & 0xFFFF;
-        readoutTook(gStats.updateTicks + gStats.renderTicks);
         gStats.frames++;
 #ifdef HW_LOG
         debugFrameDone();

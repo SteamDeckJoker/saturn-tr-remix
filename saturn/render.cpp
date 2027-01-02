@@ -21,13 +21,13 @@
 #include "plane.h"
 #include "screen.h"
 #include "rays.h"
+#include "shadows.h"
 #include "crash.h"
 #include "hw.h"
 #include "input.h"
 #include "slave.h"
 #include "system.h"
 #include "trace.h"
-#include "readout.h"
 #include "tween.h"
 #include "vram.h"
 
@@ -680,8 +680,28 @@ static void bodiesLevelLow()
     render::bodiesLevel(anims, count, [](uint32_t bytes) { return osLowAlloc(bytes); });
 }
 
+uint32 renderHighNeed();
+// The rooms' lights where high work RAM has no room for them, and a big level's portals with them: in low. Else null.
+static render::RoomLights* gRoomLightsLow;
+static Portal* gPortalsLow;
+
 void renderLevelLow()
 {
+    gRoomLightsLow = nullptr;
+    gPortalsLow = nullptr;
+    if (osHighLeft() < renderHighNeed())
+    {
+        uint32 portals = 0, lights = 0;
+        for (int32 i = 0; i < level.roomsCount; i++)
+        {
+            portals += level.roomsInfo[i].portalsCount;
+            lights += level.roomsInfo[i].lightsCount;
+        }
+        gRoomLightsLow = (render::RoomLights*)osLowAlloc(level.roomsCount * sizeof(render::RoomLights) + lights * sizeof(Light));
+        if (level.version == PKD_TIGHT) {
+            gPortalsLow = (Portal*)osLowAlloc(portals * sizeof(Portal));
+        }
+    }
     gEased = (render::PoseEased*)osLowAlloc(POSE_EASED_ITEMS * sizeof(render::PoseEased));
     bodiesLevelLow();
 }
@@ -1161,7 +1181,7 @@ static int32 gShadesFaded;      // the levels the ring's fade has them down (sha
 
 // With the PlayStation's colours (gPs1Colours) the level's colour tables hold their colours as light
 // PS1_BASE of 16 leaves them (tools/pack_level.py's BASE_LIGHT, 8 x that): that light adds nothing,
-// each one above it a level more, and so below it down to PS1_KNEE. The lights under the knee share
+// each one above it half a level more (litLevels), each below it down to PS1_KNEE a level less. The lights under the knee share
 // out what is left of the gouraud's dark half, so light 0 takes 16 off, as it does on the Saturn's
 // colours: what stands in the dark goes to black.
 #ifndef PS1_LIGHTING
@@ -1170,13 +1190,24 @@ static int32 gShadesFaded;      // the levels the ring's fade has them down (sha
 #define PS1_BASE    13
 #define PS1_KNEE    4
 
+// The levels light brighter than PS1_BASE adds: half a level a light, not a whole one (Andreas, 2027-01-02: the
+// picture washed out). What's added is a grey, the same on every channel, where the PlayStation multiplies: a light
+// above the base brightens a texel of mean m by m / 16 of a level, so a whole level fits texels of 16 alone, and
+// the rooms' textures are about half that; black turned grey and red pink. tools/planepack.py lit_levels is the same.
+static constexpr int32 litLevels(int32 above, int32 unit = 1)    // above: in units of a light
+{
+    return X_MIN((above + unit) / (2 * unit), 15);
+}
+
 static int32 shadeLevel(int32 shade)
 {
     const int32 light = 31 - shade;
     if (!gPs1Colours || !PS1_LIGHTING)
         return light;
+    if (light > PS1_BASE)
+        return 16 + litLevels(light - PS1_BASE);
     if (light >= PS1_KNEE)
-        return X_MIN(light + 16 - PS1_BASE, 31);
+        return light + 16 - PS1_BASE;
     return light * (PS1_KNEE + 16 - PS1_BASE) / PS1_KNEE;
 }
 
@@ -1192,7 +1223,7 @@ static uint16 objectShade(int32 g, int32 now)
     if (gPs1Colours && PS1_LIGHTING)
     {
         const int32 light = 31 - g;
-        int32 down = (light >= PS1_BASE ? -X_MIN(light - PS1_BASE, 15) : int32(kObjectCurve[light])) - now;
+        int32 down = (light >= PS1_BASE ? -litLevels(light - PS1_BASE) : int32(kObjectCurve[light])) - now;
 #ifdef OBJECT_CAP16
         down = X_MIN(down, 16);
 #endif
@@ -1205,7 +1236,7 @@ static uint16 objectShade(int32 g, int32 now)
 // The object curve's steps off at a whole light (negative: brighter).
 static int32 curveSteps(int32 light)
 {
-    return light >= PS1_BASE ? -X_MIN(light - PS1_BASE, 15) : int32(kObjectCurve[light]);
+    return light >= PS1_BASE ? -litLevels(light - PS1_BASE) : int32(kObjectCurve[light]);
 }
 
 // Shade q's entry for a mesh or a sprite, by quarter levels (0 .. 127), now levels up. With the PlayStation's
@@ -1529,6 +1560,12 @@ static bool seenAtFloor(uint32 t)
     return false;
 }
 
+// The room texture of a room's face
+static uint32 faceTexture(const void* faces, int32 k)
+{
+    return (level.version == PKD_TIGHT ? ((const render::TightFace*)faces)[k].a >> 16 : ((const RoomQuad*)faces)[k].flags) & 0x3FFF;
+}
+
 // Where a room's brightest vertex has reached the fog's floor (shade 31, one
 // step a 256 units from FOG_MIN), water's caustics lifting it up to 3 steps;
 // no such place for a room with a face that shows there.
@@ -1536,12 +1573,12 @@ LEVEL_START static uint16 roomBlack(const Room &room)
 {
     for (int32 k = 0; k < room.info->quadsCount; k++)
     {
-        if (seenAtFloor(room.data.quads[k].flags & 0x3FFF))
+        if (seenAtFloor(faceTexture(room.data.quads, k)))
             return 0;
     }
     for (int32 k = 0; k < room.info->trianglesCount; k++)
     {
-        if (seenAtFloor(room.data.triangles[k].flags & 0x3FFF))
+        if (seenAtFloor(faceTexture(room.data.triangles, k)))
             return 0;
     }
     int32 brightest = 31 << SHADE_FINE;
@@ -1856,6 +1893,7 @@ static void roomSource(uint32_t i, render::StreamSource &s)
     s.xSectors = info->xSectors;
     s.zSectors = info->zSectors;
     s.pair = room.alternateRoom != NO_ROOM;
+    s.tight = level.version == PKD_TIGHT;
 }
 
 #if defined(HW_LOG) || defined(TICK_REPLAY)
@@ -1951,7 +1989,7 @@ void renderHolesShown(bool shown)
 // which each room texture's faces are that dark. A half-transparent one darkens what's
 // behind it however dark it is, so it stays.
 // Each room texture's shades with the PlayStation's light (faces.h ShadeRebase, OPEN_ISSUES 398). Light
-// PS1_BASE leaves a colour table as it is, each light above it is a level brighter; below it, the steps
+// PS1_BASE leaves a colour table as it is, each light above it is half a level brighter (litLevels); below it, the steps
 // to take off every channel that put the texels nearest what the PlayStation's multiply and dither
 // draw. The packer works them out (tools/planepack.py shade_tables), the pictures with the same steps
 // sharing a table, and lays them after the level's .SUB, and they last until the rooms' stream is claimed (os.cpp osShadeTables).
@@ -2074,7 +2112,7 @@ LEVEL_START static void rebaseInit(uint32 count)
             for (int32 s = 0; s < ROOM_SHADES; s++)
             {
                 const int32 q = 1 << SHADE_FINE, fine = X_MAX(31 * q - s, 0), light = fine >> SHADE_FINE, part = fine & (q - 1);
-                const int32 d = !from.rock && light >= PS1_BASE ? -X_MIN((fine - PS1_BASE * q + q / 2) >> SHADE_FINE, 15)
+                const int32 d = !from.rock && light >= PS1_BASE ? -litLevels(fine - PS1_BASE * q, q)
                               : (from.steps[light] * (q - part) + from.steps[light + 1] * part + q / 2) >> SHADE_FINE;
                 CLASS(cls)[s] = d > 16 ? uint16(SHADE_DEEP | d) : uint16((16 - d) * 1057);
             }
@@ -2144,6 +2182,28 @@ struct HueBlock                             // tools/huerows.py block
 
 static struct { bool on; uint8 captured; uint32 rgb, fine; uint8 codes[ROOM_SHADES]; } gHueLoaded;   // the loaded level's, its colours in CRAM
 
+// A colour of the rows or the plane (0x00BBGGRR) with more contrast: each channel v to 5/4 v (v / 255) ^ 1/4, darker below
+// 104 of 255, brighter and more coloured above (Andreas, 2027-01-02: the multiplied light looked flat). A power, so
+// the rows' entries stay a fixed ratio apart; the light's step codes are divided by HUE_CONTRAST for it (faces.cpp), and so
+// light darkens as before. tools/planehue.py light_log has the plane's.
+LEVEL_START uint32_t hueContrast(uint32_t colour)
+{
+    uint32 out = 0;
+    for (int32 shift = 0; shift < 24; shift += 8)
+    {
+        const uint32 v = (colour >> shift) & 255;
+        uint32 root = 0;            // 64 x v ^ 1/4, which is under 256
+        for (uint32 bit = 128; bit; bit >>= 1)
+        {
+            const uint32 r = root | bit, square = r * r;
+            if (square * square <= v << 24)
+                root = r;
+        }
+        out |= X_MIN((v * root * 5) >> 10, 255u) << shift;
+    }
+    return out;
+}
+
 uint32 renderHueLoaded(uint32 texSize)
 {
     gHueLoaded.on = false;
@@ -2160,7 +2220,7 @@ uint32 renderHueLoaded(uint32 texSize)
     screenSpriteCalc(true);     // the colours go in as they're read: 1024 longs
     volatile uint32* cram = (volatile uint32*)VDP2_CRAM;
     for (int32 n = 0; n < 1024; n++) {
-        cram[n] = b->rows[n];
+        cram[n] = hueContrast(b->rows[n]);
     }
     return texSize - sizeof(HueBlock);
 }
@@ -2209,6 +2269,34 @@ LEVEL_START static void hueInit()
 }
 
 #endif
+
+// The high work RAM renderLevelInit takes for a level, its rooms' stream included: what the path searches leave
+// there (os.cpp osCellsAlloc).
+LEVEL_START_LOW uint32 renderHighNeed()
+{
+    uint32 portals = 0, lights = 0;
+    for (int32 i = 0; i < level.roomsCount; i++)
+    {
+        portals += level.roomsInfo[i].portalsCount;
+        lights += level.roomsInfo[i].lightsCount;
+    }
+    uint32 bytes = level.roomsCount * (sizeof(render::RoomLevel) + sizeof(render::RoomGeometry) + sizeof(render::RoomLights))
+        + portals * sizeof(Portal) + lights * sizeof(Light) + render::verticesBytes((const render::MeshStore*)osMeshStore());
+    const uint8* tableOf;
+    const uint8* tables = (const uint8*)osShadeTables(tableOf);
+    if (tables) {
+        bytes += (((const uint16*)(tableOf - 4))[1] + 1) * ROOM_SHADES * 2;
+    } else {
+        bytes += ROOM_SHADES * 2;
+    }
+#ifdef HUE_ROWS
+    if (gHueLoaded.on) {
+        bytes += HUE_BYTES + sizeof(gShadeGouraud);
+    }
+#endif
+    return bytes + ROOM_STREAM_BYTES + 256;     // (more than rounding takes)
+}
+
 // The steps texture i's shade takes off, as the face stage will draw it.
 static int32 shadeDarkness(uint32 i, int32 shade)
 {
@@ -2406,10 +2494,10 @@ LEVEL_START void renderLevelInit()
         lights += rooms[i].info->lightsCount;
     }
     gRoomLevel = (render::RoomLevel*)highAlloc(level.roomsCount * sizeof(render::RoomLevel));
-    gPortals = (Portal*)highAlloc(X_MAX(portals, 1u) * sizeof(Portal));
-    gLights = (Light*)highAlloc(X_MAX(lights, 1u) * sizeof(Light));
+    gPortals = gPortalsLow ? gPortalsLow : (Portal*)highAlloc(X_MAX(portals, 1u) * sizeof(Portal));
+    gLights = gRoomLightsLow ? (Light*)(gRoomLightsLow + level.roomsCount) : (Light*)highAlloc(X_MAX(lights, 1u) * sizeof(Light));
     gGeometry = (render::RoomGeometry*)highAlloc(level.roomsCount * sizeof(render::RoomGeometry));
-    gRoomLights = (render::RoomLights*)highAlloc(level.roomsCount * sizeof(render::RoomLights));
+    gRoomLights = gRoomLightsLow ? gRoomLightsLow : (render::RoomLights*)highAlloc(level.roomsCount * sizeof(render::RoomLights));
     roomTables();
     doorsInit();
 
@@ -2530,10 +2618,10 @@ LEVEL_START void renderLevelInit()
     {
         const Room &room = rooms[i];
         for (int32 k = 0; k < room.info->quadsCount; k++) {
-            roomTextures = X_MAX(roomTextures, (room.data.quads[k].flags & 0x3FFF) + 1);
+            roomTextures = X_MAX(roomTextures, faceTexture(room.data.quads, k) + 1);
         }
         for (int32 k = 0; k < room.info->trianglesCount; k++) {
-            roomTextures = X_MAX(roomTextures, (room.data.triangles[k].flags & 0x3FFF) + 1);
+            roomTextures = X_MAX(roomTextures, faceTexture(room.data.triangles, k) + 1);
         }
     }
     crashLog("ROOMTEX", roomTextures);
@@ -2596,10 +2684,15 @@ LEVEL_START void renderLevelInit()
     }
 #endif
     // the rooms' vertices and faces come to high work RAM as views want them
-    render::streamInit((uint8_t*)highAlloc(ROOM_STREAM_BYTES), ROOM_STREAM_BYTES, gGeometry, level.roomsCount, roomSource);
+    // (all that's left of it for the expansion's, whose rooms are up to three times the size of the game's)
+    const uint32 stream = level.version == PKD_TIGHT ? X_MAX(osHighLeft() & ~15, ROOM_STREAM_BYTES) : ROOM_STREAM_BYTES;
+    crashLog("STREAM", stream);
+    render::streamInit((uint8_t*)highAlloc(stream), stream, gGeometry, level.roomsCount, roomSource);
 #ifdef HUE_ROWS
+    gShadowsDarken = !gHueMarks;
     raysLevel(shaftLevel() && !gHueMarks);
 #else
+    gShadowsDarken = true;
     raysLevel(shaftLevel());
 #endif
 }
@@ -2974,9 +3067,7 @@ static void listUploadWaiting()
 {
     uint32 waitStart = timerTicks();
     traceBeginAt(TRACE_MASTER, waitStart, TR_VDP1_WAIT);
-    while (!vdp1Drawn()) {
-        readoutIdle();
-    }
+    vdp1WaitDrawn();
     uint32 waitEnd = timerTicks();
     gStats.waitTicks += (waitEnd - waitStart) & 0xFFFF;
     traceEndAt(TRACE_MASTER, waitEnd, TR_VDP1_WAIT);
@@ -3313,6 +3404,7 @@ void flush_c()
     // the inventory's frames and the one after go up at once, as the cache
     // changes hands; the scene to go behind it too, held till it's copied
     render::raysMake();
+    render::shadowsMake();
     gListPending = true;
     gListFields = gFrameFields;
     planeListMade();
@@ -3343,6 +3435,14 @@ void flush_c()
 void clear()
 {
     gDrawStart = timerTicks();
+
+    // what goes on a step a frame goes on with the ticks at 60 fps, as at 30
+    static int32 ticked;
+    gTickNew = gCausticsFrame != ticked;
+    ticked = gCausticsFrame;
+    if (gTickNew) {
+        ++*uncached(&render::gShimmerFrame);
+    }
 }
 
 // --- the frame's lines --------------------------------------------------------

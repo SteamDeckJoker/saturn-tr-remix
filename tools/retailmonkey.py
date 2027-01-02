@@ -26,7 +26,7 @@ MOVES = [('UP', 10, 70, 22), ('UP+LEFT', 4, 30, 10), ('UP+RIGHT', 4, 30, 10), ('
          ('DOWN', 4, 25, 4), ('UP+A', 8, 40, 9), ('UP+A+B', 15, 60, 9), ('UP+B', 15, 70, 7), ('B', 10, 60, 6),
          ('A', 5, 30, 3), ('A+B', 15, 50, 3), ('LEFT+A', 5, 20, 2), ('RIGHT+A', 5, 20, 2), ('DOWN+A', 5, 20, 2),
          ('UP+R', 15, 60, 4), ('DOWN+R', 10, 40, 2), ('X', 5, 25, 1), ('Z', 5, 25, 1), ('DOWN+B', 20, 60, 4),
-         ('LEFT+B', 15, 50, 2), ('RIGHT+B', 15, 50, 2), ('L', 10, 40, 1), ('-', 5, 40, 3)]
+         ('LEFT+B', 15, 50, 2), ('RIGHT+B', 15, 50, 2), ('Y', 10, 40, 1), ('-', 5, 40, 3)]
 
 
 def tail(seed, ticks):
@@ -37,7 +37,7 @@ def tail(seed, ticks):
         n = min(left, rng.randint(least, most))
         left -= n
         if n > 3 and rng.randrange(12) == 0:
-            tap = 'C' if rng.randrange(3) else 'Y'
+            tap = 'C' if rng.randrange(3) else 'L'
             out.append((3, tap if keys == '-' else f'{keys}+{tap}'))
             n -= 3
         out.append((n, keys))
