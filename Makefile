@@ -575,8 +575,8 @@ $(eval $(call LEVEL_SET,data_ps1_tr2,pack_level.py,$(SET_REMIX),$(LARA2)))
 $(eval $(call LEVEL_SET,data_hue,pack_hue.py,$(SET_REMIX) HUE_CURVE=ps1 BRAID=0,$(SET_HUE)))
 $(eval $(call LEVEL_SET,data_hue_tr2,pack_hue.py,$(SET_REMIX) HUE_CURVE=ps1,$(SET_HUE) $(LARA2)))
 # Remaster and Remaster+, the same with the level's converted textures
-SET_ART      := REMASTER_TEX="$$(wildcard $(REMASTER)/$$*.rooms.npz)" REMASTER_OBJECTS="$$(wildcard $(REMASTER)/$$*.objects.npz)"
-SET_ART_FROM := $$$$(wildcard $(REMASTER)/$$$$*.rooms.npz $(REMASTER)/$$$$*.objects.npz)
+SET_ART      := REMASTER_TEX="$$(wildcard $(REMASTER)/$$*.rooms.npz)" REMASTER_OBJECTS="$$(wildcard $(REMASTER)/$$*.objects.npz)" REMASTER_CREATURES="$(wildcard $(REMASTER)/creatures.npz)"
+SET_ART_FROM := $$$$(wildcard $(REMASTER)/$$$$*.rooms.npz $(REMASTER)/$$$$*.objects.npz) $(wildcard $(REMASTER)/creatures.npz tools/creatureart.py)
 $(eval $(call LEVEL_SET,data_rem,pack_level.py,$(SET_REMIX) $(SET_ART) BRAID=0,$(SET_ART_FROM)))
 $(eval $(call LEVEL_SET,data_rem_tr2,pack_level.py,$(SET_REMIX) $(SET_ART),$(SET_ART_FROM) $(LARA2)))
 $(eval $(call LEVEL_SET,data_rem_hue,pack_hue.py,$(SET_REMIX) $(SET_ART) HUE_CURVE=ps1 BRAID=0,$(SET_HUE) $(SET_ART_FROM)))
