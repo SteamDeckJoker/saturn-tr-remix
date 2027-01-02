@@ -111,7 +111,7 @@ levels' textures and meshes in the Saturn's colours are byte for byte the same e
 
 ## The Graphics options
 
-Four rows of the options ring's Graphics item (the sunglasses) change the game, left and right, each free of
+Five rows of the options ring's Graphics item (the sunglasses) change the game, left and right, each free of
 the others and saved with the game:
 
 - **Targeting**: with *Auto Change* (the first choice) the next enemy is targeted when hers dies with the fire
@@ -120,6 +120,9 @@ the others and saved with the game:
 - **Aspect Ratio**: *4:3* (the first choice), or *16:9* for a widescreen TV or emulator set to stretch the picture to
   its full width: as much is seen up and down as at 4:3 and a third more across, and the world keeps its proportions.
   The texts, menus, pictures and videos are stretched with it. It takes effect at once.
+- **Reverberation**: *On* (the first choice): Lara's, the creatures' and the level's sounds echo by the size of the
+  room the camera is in, as in OpenLara's PC version, worked out by the sound chip's own DSP (`tools/reverb.py`). The
+  music doesn't. *Off*: as in the original. It takes effect at once.
 - **Visual Enhancements**, only with the PlayStation disc:
   - *Original*: the Saturn's textures, colours and light.
   - *Remix* (the first choice): the PlayStation's pictures for the rooms, its light and its colours for everything

@@ -185,7 +185,7 @@ bool osSaveGame()
     // already (gSaveData)
     uint32 used = sizeof(SaveFile) + gSaveGame.dataSize;
     gProgress.ps1Colours = progressPs1Colours();
-    gProgress.shadows = uint8(gShadowsOriginal | gResolutionTall << 1 | gWidescreen << 2 | gFinished << SAVED_FINISHED);
+    gProgress.shadows = uint8(gShadowsOriginal | gResolutionTall << 1 | gWidescreen << 2 | !gReverb << 3 | gFinished << SAVED_FINISHED);
     memcpy((void*)SAVE_AREA_ADDR, &gSaveFile, sizeof(SaveFile));
     return saveAreaWrite(used);
 }
@@ -667,7 +667,7 @@ const void* osLoadLevel(LevelID id)
     // sound effects straight to sound RAM, and inventory item textures (some
     // cutscenes have neither)
     sndStop();
-    fileLoad(FILE_SFX, (void*)(SOUND_RAM + SOUND_SAMPLES_ADDR), SOUND_RAM_SIZE - SOUND_SAMPLES_ADDR);
+    fileLoad(FILE_SFX, (void*)(SOUND_RAM + SOUND_SAMPLES_ADDR), SOUND_REVERB_ADDR - SOUND_SAMPLES_ADDR);
     detailItemInit(items, X_MAX(0, fileLoad(FILE_ITX, items, itemSize)));
 
     // the meshes only the inventory's ring draws, the store's last, beside them: their high work RAM is the

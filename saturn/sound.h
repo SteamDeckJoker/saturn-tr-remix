@@ -9,6 +9,9 @@
 #define SOUND_SAMPLES_ADDR  0x2000
 #define SOUND_RAM           0x25A00000
 #define SOUND_RAM_SIZE      0x80000
+// past them the room reverb's delay lines, which the SCSP's DSP keeps (tools/reverb.py): its shortest ring buffer, to
+// the end of sound RAM
+#define SOUND_REVERB_ADDR   0x7C000
 
 // level.soundOffsets (tools/sfx.py), two words a sample: its offset in the
 // .SFX file, rate, attenuation and format; then its length in bytes (0: the
@@ -31,7 +34,7 @@
 #define SOUND_LENGTH_MASK   0x00FFFFFF
 #define SOUND_COST_SHIFT    24
 
-// Once per frame: frees voices whose samples have played out.
+// Once per frame: frees voices whose samples have played out, and sets the reverb to the camera's room.
 void sndFrame();
 
 // The SCSP's samples (44.1 kHz) since the sound CPU started, as its timers
