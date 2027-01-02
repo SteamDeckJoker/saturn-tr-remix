@@ -7,6 +7,7 @@
 #include "types.h"
 
 extern bool gShadowsDarken;     // the level's colours let it: no hue rows
+#define SHADOW_SLOTS    128     // of VDP1's commands, the last ones: two lists'
 int32_t shadowsFreeSlots();     // the slots of VDP1's commands that the shadows leave
 
 namespace render {

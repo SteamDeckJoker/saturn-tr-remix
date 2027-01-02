@@ -112,7 +112,7 @@ RAY_CODE void raysMake()
         link = *uncached(&gFrameCmds[0].w[0]) & 0xFFFF;
     }
     uint32_t* out = gBlock + 4 * 8;
-    const int32_t room = X_MIN(RAY_CMDS, shadowsFreeSlots() - 1 - gFrameEnd);     // in VDP1's memory, after the list
+    const int32_t room = X_MIN(RAY_CMDS, X_MAX(shadowsFreeSlots() - 1 - gFrameEnd, gMeshFirst - facesSlot(gRoomList.link)));
     if (room < rays + 5)
         return;
     uint32_t* const end = gBlock + (room - 1) * 8;
@@ -185,10 +185,12 @@ RAY_CODE void raysMake()
 
 }
 
-RAY_CODE void raysUpload(uint32_t freeSlot)
+// In VDP1's memory the block lies after the list, or between its rooms' commands and the meshes'.
+RAY_CODE void raysUpload(int32_t rooms, int32_t meshes, int32_t end)
 {
     uint32_t start = CMD_SYSTEM_CLIP << 16;
-    gIsDrawing = gBlockCmds && int32_t(freeSlot) + gBlockCmds <= shadowsFreeSlots();
+    const int32_t freeSlot = end + gBlockCmds <= shadowsFreeSlots() ? end : rooms;
+    gIsDrawing = gBlockCmds && (freeSlot == end || rooms + gBlockCmds <= meshes);
     if (gIsDrawing)
     {
         const uint32_t to = VRAM_FRAME_CMDS + freeSlot * 32;

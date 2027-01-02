@@ -133,7 +133,8 @@ void frameSplit(const DrawScene* draws, uint32_t count, int32_t fills)
     for (uint32_t i = 0; i < count; i++) {
         meshes += draws[i].type == DRAW_COPY ? draws[i].count : 0;
     }
-    gMeshFirst = rooms + meshes <= slots ? MAX_CMDS - 1 - meshes : 1 + int32_t(int64_t(slots) * rooms / (rooms + meshes));
+    const int32_t shadows = rooms + meshes <= slots - SHADOW_SLOTS ? SHADOW_SLOTS : 0;      // theirs after the list, if that fits
+    gMeshFirst = rooms + meshes <= slots ? MAX_CMDS - 1 - meshes - shadows : 1 + int32_t(int64_t(slots) * rooms / (rooms + meshes));
 }
 
 static uint16_t gFillColour;
@@ -611,7 +612,7 @@ static void listShare()
     const int32_t guess = usedRooms + usedRooms / 4 + 32 + shimmers;
     int32_t rooms = guess < faces ? guess : faces;
     const int32_t spare = slots - rooms - meshes;
-    rooms = spare >= 0 ? rooms + spare / 2 : int32_t(int64_t(slots) * rooms / (rooms + meshes));
+    rooms = spare >= 0 ? rooms + (spare > SHADOW_SLOTS ? (spare - SHADOW_SLOTS) / 2 : 0) : int32_t(int64_t(slots) * rooms / (rooms + meshes));
     if (rooms < faces && faces + meshes <= slots) {
         rooms = faces;
     }
@@ -1564,7 +1565,7 @@ __attribute__((noinline, section(".lowcode.data.code"))) uint32_t frameBucket(in
 
 uint32_t frameUpload()
 {
-    raysUpload(gListEnd + 1);
+    raysUpload(gListRooms, gListMeshFirst, gListEnd + 1);
 #ifdef STEPWISE
     gStepUploaded[0] = gStepHead[0];
     gStepUploaded[1] = gStepHead[1];

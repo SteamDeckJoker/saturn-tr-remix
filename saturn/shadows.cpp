@@ -20,9 +20,9 @@ extern unsigned char gShadowsOriginal;      // common.h
 
 bool gShadowsDarken;
 
-#define BANK_CMDS   96      // a list's, at the end of VDP1's commands; the one being drawn has the other bank
+#define BANK_CMDS   (SHADOW_SLOTS / 2)      // a list's, at the end of VDP1's commands; the one being drawn has the other bank
 #define QUAD_ROWS   16      // rectangles a whole shadow's height is split in at the most
-#define SHADOW_LAST (MAX_CMDS - 2 * BANK_CMDS)
+#define SHADOW_LAST (MAX_CMDS - SHADOW_SLOTS)
 
 __attribute__((noinline, section(".lowcode.shadows"))) int32_t shadowsFreeSlots()
 {

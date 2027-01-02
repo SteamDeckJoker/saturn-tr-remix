@@ -18,7 +18,7 @@ namespace render {
 void raysMake();                // the frame's list is whole, VDP1 may still be drawing the last one
 uint32_t frameBucket(int32_t bucket);   // the list's first command from that bucket on, its link; 0 if not known
 }
-void raysUpload(uint32_t freeSlot);     // with the list
+void raysUpload(int32_t rooms, int32_t meshes, int32_t end);     // with the list
 void raysDrawn();               // the sprite end's interrupt: the picture's rays to VDP2, before the buffers change
 void raysShow();                // in the blank the frame is shown from
 void raysHide();                // the bitmap is for something else
