@@ -421,8 +421,6 @@ void progressGraphics()
         gReverb = !(gProgress.shadows >> 3 & 1);
     if (!(gGraphicsChanged & GRAPHICS_FPS60))
         gFps60 = !(gProgress.shadows >> 4 & 1);
-    if (!(gGraphicsChanged & GRAPHICS_READOUT))
-        gShowFps = gProgress.shadows >> 5 & 1;
     renderShadows();
 }
 

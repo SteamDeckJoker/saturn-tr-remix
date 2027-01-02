@@ -2537,7 +2537,6 @@ enum StringID {
 // detail options
     , STR_SELECT_DETAIL
     , STR_OPT_DETAIL_GAMMA
-    , STR_OPT_DETAIL_FPS
     , STR_OPT_DETAIL_FILTER
     , STR_OPT_DETAIL_VISUAL
     , STR_OPT_DETAIL_APPEARANCE
@@ -2835,7 +2834,7 @@ struct Progress
     uint8 position;
     uint8 bonus;        // the game finished: the bonus game (retail's 0x06092491, saved with the rest)
     uint8 ps1Colours;   // Visual Enhancements, Appearance and Targeting as the game was saved (game.h SAVED_PS1, ...)
-    uint8 shadows;      // gShadowsOriginal (bit 0), gResolutionTall (bit 1), gWidescreen (bit 2), no gReverb (bit 3), no gFps60 (bit 4) and gShowFps (bit 5) as the game was saved
+    uint8 shadows;      // gShadowsOriginal (bit 0), gResolutionTall (bit 1), gWidescreen (bit 2), no gReverb (bit 3) and no gFps60 (bit 4) as the game was saved; bit 5 may be set by discs 1.11 to 1.14
 };
 
 // The file in backup RAM: the level played's header (cleared at each
@@ -2903,10 +2902,9 @@ extern uint8 gReverb;               // its Reverberation: the sounds echo by the
 // the Graphics items changed since power-on (GRAPHICS_VISUAL, ...): a load keeps the player's choice for those
 // and takes the saved game's for the rest
 extern uint8 gFps60;                // its Frame Cap: 60 a second where a frame is done in a field (saturn/main.cpp), else 30
-extern uint8 gShowFps;              // its Show FPS: the frames a second and Lara's place (saturn/readout.h)
 extern uint16 gGraphicsChanged;
 enum { GRAPHICS_VISUAL = 1, GRAPHICS_SHADOWS = 2, GRAPHICS_RESOLUTION = 4, GRAPHICS_APPEARANCE = 8, GRAPHICS_TARGETING = 16, GRAPHICS_ASPECT = 32, GRAPHICS_REVERB = 64,
-       GRAPHICS_FPS60 = 128, GRAPHICS_READOUT = 256 };
+       GRAPHICS_FPS60 = 128 };
 extern SaveFile gSaveFile;
 
 extern int32 gCurTrack;

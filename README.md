@@ -123,8 +123,6 @@ the others and saved with the game:
   The texts, menus, pictures and videos are stretched with it. It takes effect at once.
 - **Frame Cap** (not on a PAL Saturn): *60 fps* (the first choice) starts each frame as soon as the last is done and
   draws frames between the game's 30 ticks a second, which stay as they are; *30 fps* is the game as before.
-- **Show FPS**: *Off* (the first choice), or *On*: top right the frames a second and the longest of what a frame takes the
-  two CPUs and VDP1 (60 a second needs 16.7 ms of each), bottom right Lara's place and her room's number.
 - **Reverberation**: *On* (the first choice): Lara's, the creatures' and the level's sounds echo by the size of the
   room the camera is in, as in OpenLara's PC version, worked out by the sound chip's own DSP (`tools/reverb.py`). The
   music doesn't. *Off*: as in the original. It takes effect at once.
