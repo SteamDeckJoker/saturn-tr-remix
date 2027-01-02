@@ -3138,6 +3138,8 @@ class Packer:
         art = crystalart.bake(lvl, self.textures.sources, os.environ.get("CRYSTAL_PNG"))
         if art is None:
             return None
+        if lvl.name in TIGHT_LEVELS:
+            art = art[:1]       # 2 KB each: the rooms round one in them all
         textures = self.textures.dynamic(art[0][2], CRYSTAL_FACE, CRYSTAL_FACE, len(tris), TEX_ATTR_UNLIT)
         return {"mesh": model["start"], "textures": textures, "triangles": tris, "rings": art,
                 "normals": [[max(-127, min(127, c >> 7)) for c in n] for n in mesh.normals]}

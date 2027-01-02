@@ -32,6 +32,17 @@ GAME = ["GYM", "LEVEL1", "LEVEL2", "LEVEL3A", "LEVEL3B", "LEVEL4", "LEVEL5", "LE
 ALIKE = {"CAT": 3.0, "EGYPT": 1.2, "END": 1.0}
 ROOM_TEXTURES = 288         # at most: renderer/frame.h MAX_ROOM_TEXTURES
 CRYSTAL_SPRITES = 231       # the room sprites' sequence
+# the save crystals, which the PC's levels have none of (it saves anywhere): room, x, y, z, each on a flat sector with no
+# trigger, by a wall or a corner where it bars no way
+CRYSTALS = {
+    "EGYPT": [(90, 49664, -2304, 12800), (25, 50688, -7680, 8704), (18, 86528, -1280, 10752), (33, 80384, -3840, 45568),
+              (74, 89600, -2560, 73216)],
+    "CAT": [(7, 72192, -1024, 54784), (32, 53760, -5888, 55808), (17, 56832, -5888, 72192), (60, 43520, -5888, 40448),
+            (82, 43520, -5376, 88576), (64, 38400, -5888, 56832)],
+    "END": [(13, 51712, -26368, 50688), (12, 47616, -14336, 48640), (25, 34304, -16896, 65024), (62, 52736, -3584, 49664)],
+    "END2": [(43, 56832, 8192, 32256), (8, 67072, 7936, 39424), (9, 41472, 11264, 44544)],
+}
+CRYSTAL = 83                # the item's type
 SATURN_WIDTH = {16: 32, 48: 64}     # the Saturn holds textures this wide drawn out to the next width it uses
 
 
@@ -506,6 +517,8 @@ def main():
         first = {s[0]: s[2] for s in lvl.sprite_sequences}
         ours = {s[0]: s[2] for s in donor.sprite_sequences}
         shift = first.get(CRYSTAL_SPRITES, 0) - ours.get(CRYSTAL_SPRITES, 0)
+        lvl.items += [dict(type=CRYSTAL, room=room, x=x, y=y, z=z, rotation=0, intensity=-1, flags=0)
+                      for room, x, y, z in CRYSTALS[name]]
         order, place, ranges = textures(lvl)
         if name in ALIKE:
             apart = ALIKE[name]
