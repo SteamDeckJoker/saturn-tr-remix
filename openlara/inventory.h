@@ -1641,9 +1641,6 @@ struct Inventory
             } else if (opt.str == STR_OPT_FRAME_CAP) {
                 opt.value = gFps60 ^= 1;
                 gGraphicsChanged |= GRAPHICS_FPS60;
-            } else if (opt.str == STR_OPT_DETAIL_FPS) {
-                opt.value = gShowFps ^= 1;
-                gGraphicsChanged |= GRAPHICS_READOUT;
 #ifdef DEBUG_ROWS
             } else if (opt.str == STR_OPT_INVINCIBLE) {
                 opt.value = gInvincible ^= 1;
@@ -2034,8 +2031,6 @@ struct Inventory
                     OPTION(OPT_VALUE, STR_OPT_FRAME_CAP, gFps60);
                 }
                 optionsHeight += 18;
-                OPTION(OPT_VALUE, STR_OPT_DETAIL_FPS, gShowFps);
-                optionsHeight += 18;
                 OPTION(OPT_VALUE, STR_REVERBERATION, gReverb);
                 optionsHeight += 18;
                 OPTION(OPT_VALUE, STR_OPT_DETAIL_TARGETING, gAutoTarget);
@@ -2101,7 +2096,6 @@ struct Inventory
             case STR_OPT_RESOLUTION:        return opt.value ? "240p" : "Original 224p";
             case STR_OPT_ASPECT:            return opt.value ? "16:9" : "4:3";
             case STR_OPT_FRAME_CAP:        return opt.value ? "60 fps" : "30 fps";
-            case STR_OPT_DETAIL_FPS:
             case STR_REVERBERATION:         return STR[opt.value ? STR_ON : STR_OFF];
             case STR_OPT_DETAIL_VISUAL:     return VISUAL[opt.value];
             case STR_OPT_DETAIL_APPEARANCE: return opt.value ? "Tomb Raider II" : "Tomb Raider";

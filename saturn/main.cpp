@@ -7,7 +7,6 @@
 #include "fmv.h"
 #include "hw.h"
 #include "input.h"
-#include "readout.h"
 #include "render.h"
 #include "screen.h"
 #include "slave.h"
@@ -346,7 +345,6 @@ static bool gNextHanded;        // the master's: the slave updates the next fram
 static bool gNextDone;          // the master's: this frame's update is the slave's
 static uint32 gNextRan;         // uncached: the slave ran it
 static uint32 gNextTick;        // the tick the updates have run to, at times one past the clock's
-static uint32 gNextTook;        // uncached: the slave's update, FRT ticks
 
 #ifdef PAL_BLEND
 // The Graphics item's Frame Cap at 60: in play each frame starts as soon as the one before it is done, a field after it
@@ -386,7 +384,6 @@ static bool gNextFast;          // the master's: ticks run alone, no frames draw
 
 static void nextFrame()
 {
-    const uint32 from = timerTicks();
     cachePurge();       // the game as the master left it
     traceBegin(TRACE_SLAVE, TR_SLAVE_UPDATE);
     int32 delta = 1;
@@ -448,7 +445,6 @@ static void nextFrame()
         renderWalkAheadSeen(players[0]->extraL->camera.view.room);
         traceEnd(TRACE_SLAVE, TR_SLAVE_WALK);
     }
-    *uncached(&gNextTook) = (timerTicks() - from) & 0xFFFF;
     *uncached(&gNextRan) = 1;
 }
 
@@ -971,7 +967,6 @@ int main()
             while (int32(gVblankCount - freeFrom) < 0)
             {
                 renderPoll();
-                readoutIdle();
             }
             tick = (gVblankCount - tickDelay) >> 1;
         }
@@ -983,7 +978,6 @@ int main()
             }
             while ((tick = (gVblankCount - tickDelay) >> 1) == lastTick) {
                 renderPoll();
-                readoutIdle();
             }
             renderTickCame();
         }
@@ -1052,7 +1046,6 @@ int main()
             }
         }
 #endif
-        readoutFrame(*uncached(&gNextTook));
 #ifdef PERF_SOAK
         waitedLast = waited;
 #endif
@@ -1151,7 +1144,6 @@ int main()
 
         gStats.updateTicks = ((t1 - t0) & 0xFFFF) - waited;
         gStats.renderTicks = (t2 - t1) & 0xFFFF;
-        readoutTook(gStats.updateTicks + gStats.renderTicks);
         gStats.frames++;
 #ifdef HW_LOG
         debugFrameDone();

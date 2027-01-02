@@ -26,7 +26,6 @@
 #include "slave.h"
 #include "system.h"
 #include "trace.h"
-#include "readout.h"
 #include "tween.h"
 #include "vram.h"
 
@@ -2987,9 +2986,7 @@ static void listUploadWaiting()
 {
     uint32 waitStart = timerTicks();
     traceBeginAt(TRACE_MASTER, waitStart, TR_VDP1_WAIT);
-    while (!vdp1Drawn()) {
-        readoutIdle();
-    }
+    vdp1WaitDrawn();
     uint32 waitEnd = timerTicks();
     gStats.waitTicks += (waitEnd - waitStart) & 0xFFFF;
     traceEndAt(TRACE_MASTER, waitEnd, TR_VDP1_WAIT);

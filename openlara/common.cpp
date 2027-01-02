@@ -38,10 +38,6 @@ EWRAM_DATA uint8 gReverb = START_REVERB;
 #define START_FPS60 1       // a test's build may start at 30 (0)
 #endif
 EWRAM_DATA uint8 gFps60 = START_FPS60;
-#ifndef START_READOUT
-#define START_READOUT 0     // a test's build may start with the readout (1)
-#endif
-EWRAM_DATA uint8 gShowFps = START_READOUT;
 EWRAM_DATA uint16 gGraphicsChanged;
 EWRAM_DATA SaveFile gSaveFile;
 
