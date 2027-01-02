@@ -22,7 +22,7 @@
 // the player's look button, as the Controls page's method has it (openlara/inventory.h kControlMethods)
 static uint32_t lookKey()
 {
-    static const uint32_t look[3] = { IK_Y, IK_X, IK_Z };
+    static const uint32_t look[3] = { IK_L, IK_X, IK_Z };
     return look[gControlMethod];
 }
 #define IK_LOOK lookKey()
@@ -84,7 +84,8 @@ static int32 gCursor;
 // The player's pad is the game's, as in the release. The overlay is START held with a shoulder button:
 // START+L opens and closes it, START+R turns swim mode on and off (lara.h flyUpdate). A START that goes up with
 // no shoulder pressed while it was down is the game's, given as it goes up (the inventory). While the overlay is
-// open R and L page it, and a START alone closes it; none of them is the game's. Look held as it opens keeps
+// open R and L page it, and a START alone closes it; none of them is the game's. Look (with method 1, where
+// look is the chord's own L, Y) held as it opens keeps
 // the view where it is, the game having only look, until it closes. Pages: the bench's table, then (held on
 // the menu's Way, Base unless changed) the scene's rows with each frame's CPU, slave and VDP1 time, each
 // frame's time by stage, the menu over each frame's times, the trace's playback (trace.h), which holds the
@@ -222,7 +223,7 @@ static void debugChords()
     if (toggle && !open)
     {
         gPage = gPageOpen;
-        frozenOpen = (keys & IK_LOOK) != 0;
+        frozenOpen = (keys & (gControlMethod == 0 ? uint32(IK_Y) : IK_LOOK)) != 0;
         open = true;
     }
     else if (toggle)
