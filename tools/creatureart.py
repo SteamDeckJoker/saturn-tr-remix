@@ -35,6 +35,7 @@ FLAT = (trsat.MESH_T_COLOR, trsat.MESH_R_COLOR)
 CLEAR = (trsat.MESH_T_TEX_TRANSP, trsat.MESH_R_TRANSP, trsat.MESH_R_FLIP_TRANSP)
 FINEST = .3     # texels to a unit, before the pictures are made to fit
 WIDTHS, HEIGHTS = (8, 16, 24, 32, 48, 64), (2, 4, 6, 8, 12, 16, 24, 32, 48, 64)
+BRIGHTER = 1.35     # times, at most (gain)
 MARGIN = 3072       # bytes they stay under what the old ones took: the gaps before colour tables, and a slot is 2048
 TABLES = 8          # colour tables a creature, at most; its like take theirs together (LIKE)
 LIKE = {"vole": "rat", "lioness": "lion"}
@@ -221,6 +222,26 @@ def joined(pictures, apart):
     return where, groups
 
 
+def gain(lvl, old, faces, pictures, lit):
+    """How much brighter pictures have to be to be as bright as the faces' old ones on the whole (their strongest
+    channel), at most BRIGHTER: the game's light is added and taken away, so a dark creature goes dark twice."""
+    means = {}
+
+    def mean(kind, flags):
+        if kind in FLAT:
+            return texart.to_rgb([lit(flags)])[0]
+        whole, three = kind == trsat.MESH_T_TEX_WHOLE, kind in trsat.MESH_TRIANGLES
+        t = lvl.object_textures[flags & 0x1FFF if whole else flags & 0xFFF if three else flags >> 4]
+        if id(t) not in means:
+            pix, lut = t["tile"] * 8, (t["clut"] + t["tile"] & 0xFFFF) * 8
+            texels = texart.texels_of(bytes(lvl.object_tex_data[pix:pix + t["w"] * t["h"] // 2]), t["w"], t["h"])
+            means[id(t)] = texart.to_rgb(struct.unpack_from(">16H", lvl.object_tex_data, lut))[texels].mean(axis=(0, 1))
+        return means[id(t)]
+    was = sum(f[5] * mean(*o) for f, o in zip(faces, old))
+    now = sum(f[5] * texart.to_rgb([lit(texart.from_rgb(p.mean(axis=(0, 1))))])[0] for f, p in zip(faces, pictures))
+    return float(np.clip(was.max() / now.max(), 1, BRIGHTER))
+
+
 def tables(pictures):
     """Up to TABLES lists of 14 colours and which each picture takes."""
     flat = [p.reshape(-1, 3) for p in pictures]
@@ -360,11 +381,19 @@ def skinned(lvl, path, lit, extra=0):
         face for i, mesh in enumerate(meshes) for k, face in enumerate(mesh.faces)
         if (i, k) not in mine and (lvl.mesh_offsets[i] not in new or i in {j for j, _ in mine})])
     budget += extra - MARGIN
-    sets = []
+    sets, brighter = [], []
     for of, faces in jobs.values():
         faces.sort(key=lambda f: -f[5])
         sets.append((" and ".join(f"{name} ({n} faces)" for name, n in of.items()), faces,
                      [look(f[6], f[4], f[3], *size(f[3], FINEST)) if f[7] is None else np.full((2, 8, 3), f[7]) for f in faces]))
+    for _, faces, pictures in sets:
+        for skin in {id(f[6]) for f in faces}:
+            on = [k for k, f in enumerate(faces) if id(f[6]) == skin]
+            up = gain(lvl, [meshes[faces[k][0]].faces[faces[k][1]][::2] for k in on],
+                      [faces[k] for k in on], [pictures[k] for k in on], lit)
+            for k in on:
+                pictures[k] = np.minimum(pictures[k] * up, 31)
+            brighter.append(f"{up:.2f}")
     low, high, split = ALIKE, 16., None
     for _ in range(7):      # as few as the old ones were: each costs the level's high work RAM
         apart = low if split is None else (low + high) / 2
@@ -416,7 +445,7 @@ def skinned(lvl, path, lit, extra=0):
     lvl.mesh_data, lvl.mesh_offsets = bytes(blob), [put.get(at, at) for at in lvl.mesh_offsets]
     print(f"{lvl.name}: creatures in the N64 version's textures: " + ", ".join(
         f"{name} {len(pictures)} pictures" for name, _, pictures in made)
-        + f"; {took} bytes of {free}, {sum(len({f[1:] for f in faces}) for _, faces, _ in made)} textures where {entries} were")
+        + f"; {took} bytes of {free}, {sum(len({f[1:] for f in faces}) for _, faces, _ in made)} textures where {entries} were, brighter {' '.join(brighter)}")
 
 
 if __name__ == "__main__":
