@@ -240,6 +240,9 @@ endif
 ifdef PERF_SOAK
 CFLAGS  += -DPERF_SOAK      # testing: each frame's spare time counted for the level (saturn/main.cpp, tools/perfsoak.py)
 endif
+ifdef TOUR
+CFLAGS  += -DTOUR           # testing, with PERF_SOAK, FLY and START_LEVEL: every room of the level timed from its middle (saturn/main.cpp tourStep)
+endif
 ifdef SOUND_BENCH
 CFLAGS  += -DSOUND_BENCH    # testing, with HW_LOG: the sound CPU's decoding speed at boot (sound.cpp)
 endif

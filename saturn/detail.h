@@ -35,7 +35,8 @@
 
 // After loading the level's room texture set (data, size): the cache starts
 // at this VDP1 VRAM offset and runs to the end of VRAM; it starts empty.
-void detailInit(uint32_t vramStart, const uint8_t* data, uint32_t dataSize);
+// With a tail, the set from tailAt on is there (renderer/textures.h TextureSet).
+void detailInit(uint32_t vramStart, const uint8_t* data, uint32_t dataSize, const uint8_t* tail, uint32_t tailAt);
 
 // Takes at least 'size' bytes off the top of the full-res pool for other
 // tables and empties the cache; their VDP1 VRAM offset, or 0 if they don't

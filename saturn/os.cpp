@@ -362,6 +362,8 @@ static const char* loadingPicture(LevelID id)
         return "GREEK224";
     if (id <= LVL_TR1_8C)
         return "EGYPT224";
+    if (id == LVL_TR1_EGYPT || id == LVL_TR1_CAT)
+        return "EGYPT224";
     return "ATLAN224";
 }
 
@@ -423,6 +425,15 @@ static uint32 loadOrHalt(int32 file, void* dst, uint32 maxSize)
     return size;
 }
 
+// The end of the low work RAM's share of a texture set too big for it, size bytes of which fit there and room in VDP2's
+// VRAM: a whole number of sectors, the last of them the first in VDP2's VRAM too, so that a texture (a sector at most)
+// that crosses from one to the other is whole there (renderer/textures.h TextureSet.tailAt).
+static uint32 lowShare(uint32 size, int32 fits, uint32 room)
+{
+    const int32 least = int32((size + 2 * CD_SECTOR_SIZE - 1) & ~(CD_SECTOR_SIZE - 1)) - int32(room & ~(CD_SECTOR_SIZE - 1));
+    return X_MAX(X_MAX(least, fits & ~(CD_SECTOR_SIZE - 1)), CD_SECTOR_SIZE);
+}
+
 // A file that may be another set's, with what differs in this one in the file patch (tools/levelpatch.py), read past its
 // end for a moment.
 static uint32 loadPatched(int32 file, int32 patch, void* dst, uint32 maxSize)
@@ -466,7 +477,7 @@ static void highReset()
     gHighFree = (uint8*)((uint32(_bss_end) + 15) & ~15);
 }
 
-static uint32 highLeft()
+uint32 osHighLeft()
 {
     return uint32(_stack_top) - MASTER_STACK - uint32(gHighFree);
 }
@@ -474,11 +485,23 @@ static uint32 highLeft()
 void* osHighAlloc(uint32 bytes)
 {
     bytes = (bytes + 15) & ~15;
-    if (bytes > highLeft())
+    if (bytes > osHighLeft())
         return nullptr;
     uint8* p = gHighFree;
     gHighFree += bytes;
     return p;
+}
+
+// The level's path searches: in low work RAM, or what's spare of high work RAM where a big level leaves too little there
+// (gameLoadLevel).
+#define LOW_KEPT        (48 * 1024)     // left for the eased light, the bodies and the changeable sectors
+#define HIGH_KEPT       (88 * 1024)     // left for the renderer's (render.cpp renderLevelInit)
+
+void* osCellsAlloc(uint32 bytes)
+{
+    if (osLowLeft() < bytes + LOW_KEPT && osHighLeft() >= bytes + HIGH_KEPT)
+        return osHighAlloc(bytes);
+    return osLowAlloc(bytes);
 }
 
 const void* osMeshStore()
@@ -558,26 +581,55 @@ const void* osLoadLevel(LevelID id)
     // high work RAM: the meshes as the renderer reads them, first
     highReset();
     gMeshStore = gHighFree;
-    const uint32 storeSize = loadPatched(FILE_MSH, FILE_MSP, gHighFree, highLeft());
+    const uint32 storeSize = loadPatched(FILE_MSH, FILE_MSP, gHighFree, osHighLeft());
     osHighAlloc(storeSize);
 
     // low work RAM: the level, then the full-res room texture set, which the
     // CPU reads only to upload, as the original lays them out
     uint32 levelSize = (loadPatched(FILE_PKD, FILE_PKP, LEVEL_ADDR, LEVEL_MAX) + 15) & ~15;
     uint8* subData = LEVEL_ADDR + levelSize;
-    uint32 subSize = loadOrHalt(FILE_SUB, subData, LEVEL_MAX - levelSize);
+    uint32 subSize = gFiles[FILE_SUB].size;
+    // the path searches and the rest have to fit beside it (gameLoadLevel): of a level too big for that, the set's end
+    // is in VDP2's VRAM, under the inventory's textures and meshes (below), where no floor is drawn there
+    const uint8* subEnd = subData + subSize;
+    uint8* tail = nullptr;
+    uint32 tailAt = 0;
+    const uint32 cellBytes = (MAX_ENEMIES + MAX_PLAYERS) * ((const Level*)LEVEL_ADDR)->boxesCount * sizeof(Nav::Cell);
+    const int32 fits = int32(LEVEL_MAX - levelSize - cellBytes - LOW_KEPT);
+    if (!gFiles[FILE_PLC].size && int32(subSize) > fits)
+    {
+        const uint32 ringAt = ((const render::MeshStore*)gMeshStore)->ring;
+        const uint32 above = ((gFiles[FILE_ITX].size + 15) & ~15) + (ringAt ? (storeSize - ringAt + 15) & ~15 : 0);
+        const uint32 low = lowShare(subSize, fits, VDP2_BANK_B_END - VDP2_BANK_B - above);
+        tail = (uint8*)VDP2_BANK_B;
+        tailAt = low - CD_SECTOR_SIZE;
+        crashLog("TAIL", subSize - tailAt);
+        cdReadProgress = loadProgress;
+        if (low > LEVEL_MAX - levelSize || cdRead(gFiles[FILE_SUB].lba, low, subData) ||
+            cdRead(gFiles[FILE_SUB].lba + tailAt / CD_SECTOR_SIZE, subSize - tailAt, tail))
+        {
+            crashLog("SUB", low);
+            while (1);  // TODO error screen
+        }
+        cdReadProgress = nullptr;
+        gBytesLoaded += subSize;
+        subEnd = tail + subSize - tailAt;
+    }
+    else {
+        loadOrHalt(FILE_SUB, subData, LEVEL_MAX - levelSize);
+    }
     // its last word: the bytes of the room shades' tables at its end, that word among them (4: no tables)
-    const uint32 shadeBytes = *(const uint32*)(subData + subSize - 4);
+    const uint32 shadeBytes = *(const uint32*)(subEnd - 4);
     subSize -= shadeBytes;
     gShadeTables = nullptr;
     if (shadeBytes > 4)
     {
         uint8* kept = (uint8*)((uint32(_stack_top) - MASTER_STACK - shadeBytes) & ~3);
-        memcpy(kept, subData + subSize, shadeBytes);
+        memcpy(kept, subEnd - shadeBytes, shadeBytes);
         gShadeTables = kept;
     }
-    detailInit(VRAM_TEX_BASE + texSize, subData, subSize);
-    gLowFree = (uint8*)((uint32(subData) + subSize + 15) & ~15);
+    detailInit(VRAM_TEX_BASE + texSize, subData, subSize, tail, tailAt);
+    gLowFree = (uint8*)((uint32(subData) + (tail ? tailAt + CD_SECTOR_SIZE : subSize) + 15) & ~15);
 
     // the title's two pictures held: its pages change pictures with no CD read,
     // which would stop its music and start it over (osPressStart, osLoadScreen)
@@ -643,7 +695,7 @@ const void* osLoadLevel(LevelID id)
     if (planeLevel()) {
         traceLevel((const void*)VDP2_BITMAP_TAIL(SCREEN_HEIGHT), (const void*)VDP2_BANK_B);
     } else {
-        traceLevel((const void*)VDP2_BANK_B, gRingMeshes && gRingMeshes < items && uint32(gRingMeshes) >= VDP2_BANK_B ? gRingMeshes : items);
+        traceLevel((const void*)(VDP2_BANK_B + (tail ? (gFiles[FILE_SUB].size - tailAt + 15) & ~15 : 0)), gRingMeshes && gRingMeshes < items && uint32(gRingMeshes) >= VDP2_BANK_B ? gRingMeshes : items);
     }
 
     if (id == LVL_TR1_TITLE) {

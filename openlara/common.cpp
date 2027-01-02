@@ -89,6 +89,11 @@ const LevelInfo gLevelInfo[LVL_MAX] = {
     LEVEL_INFO( LEVEL10B  , STR_TR1_LEVEL10B  , TRACK_TR1_PYRAMID   , 3 ),
     LEVEL_INFO( CUT4      , STR_EMPTY         , TRACK_TR1_CUT_4     , 0 ),
     LEVEL_INFO( LEVEL10C  , STR_TR1_LEVEL10C  , TRACK_TR1_PYRAMID   , 3 ),
+    // the expansion Unfinished Business (tools/unfinished.py), on a disc made with it
+    LEVEL_INFO( EGYPT     , STR_TR1_EGYPT     , TRACK_TR1_WIND      , 3 ),
+    LEVEL_INFO( CAT       , STR_TR1_CAT       , TRACK_TR1_WIND      , 4 ),
+    LEVEL_INFO( END       , STR_TR1_END       , TRACK_TR1_PYRAMID   , 2 ),
+    LEVEL_INFO( END2      , STR_TR1_END2      , TRACK_TR1_PYRAMID   , 1 ),
 #else
     //LEVEL_INFO( LEVEL3A   , STR_TR1_LEVEL3A   , TRACK_TR1_CAVES     , 5 ),
     //LEVEL_INFO( LEVEL3B   , STR_TR1_LEVEL3B   , TRACK_TR1_CAVES     , 3 ),

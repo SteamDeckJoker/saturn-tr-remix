@@ -13,6 +13,7 @@ import sys
 MAGIC = 0x56414270
 TILE_SIZE = 256 * 256 // 2  # 4-bit indices
 TILE_COUNT = 13
+MADE, TILES_AT = b"UNFB", 12     # a level tools/unfinished.py made starts so, and has its number of tiles there
 CLUT_COUNT = 1024
 
 
@@ -114,7 +115,8 @@ def load(data_dir, name):
     else:
         r.pos = 8  # cutscenes: no sounds
 
-    lvl.tiles = [r.raw(TILE_SIZE) for _ in range(TILE_COUNT)]
+    tiles = struct.unpack_from("<H", data, TILES_AT)[0] if data[:len(MADE)] == MADE else TILE_COUNT
+    lvl.tiles = [r.raw(TILE_SIZE) for _ in range(tiles)]
     lvl.cluts = [r.unpack("16H") for _ in range(CLUT_COUNT)]
 
     r.u32()

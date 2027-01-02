@@ -675,11 +675,10 @@ void gameLoadLevel(const void* data)
     // from the low work RAM the level leaves: the creatures' and Lara's path
     // searches (hers follows water currents), a cell a box each, then all the
     // rest for the rooms' changeable sectors
-    Nav::Cell* cells = (Nav::Cell*)osLowAlloc((MAX_ENEMIES + MAX_PLAYERS) * level.boxesCount * sizeof(Nav::Cell));
+    gLaraNavCells = (Nav::Cell*)osCellsAlloc(MAX_PLAYERS * level.boxesCount * sizeof(Nav::Cell));
     for (int32 i = 0; i < MAX_ENEMIES; i++) {
-        enemiesExtra[i].nav.cells = cells + i * level.boxesCount;
+        enemiesExtra[i].nav.cells = (Nav::Cell*)osCellsAlloc(level.boxesCount * sizeof(Nav::Cell));
     }
-    gLaraNavCells = cells + MAX_ENEMIES * level.boxesCount;
     void renderLevelLow();      // saturn/render.cpp: the renderer's own, the items' eased light
     renderLevelLow();
 #ifdef PAL_BLEND

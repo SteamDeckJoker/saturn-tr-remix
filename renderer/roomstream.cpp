@@ -51,6 +51,19 @@ static uint32_t gUsed;                      // units
 static uint16_t gWalk;
 static int32_t gLeft;                       // bytes a waiting room has saved up
 
+void looseFaces(RoomQuad* to, const TightFace* from, uint32_t count)
+{
+    for (; count; count--, to++, from++)
+    {
+        const uint32_t a = from->a, b = from->b;
+        to->flags = (a >> 16) | (a & 0x8000) << 8 | (a & 0x4000) << 6;
+        to->indices[0] = a & 0x3FF8;
+        to->indices[1] = (b >> 18) & 0x3FF8;
+        to->indices[2] = (b >> 7) & 0x3FF8;
+        to->indices[3] = (a & 7) << 11 | (b & 0xFF) << 3;
+    }
+}
+
 static void addresses(uint32_t room, const StreamSource &s)
 {
     uint8_t* p = gBlock + gRooms[room].at * UNIT;
@@ -270,8 +283,16 @@ void streamStep(RoomsContext* ctx)
         uint8_t* p = gBlock + at * UNIT;
         uint32_t points = s.pointCount * sizeof(RoomVertex), quads = s.quadCount * sizeof(RoomQuad);
         memcpy(p, s.points, points);
-        memcpy(p + points, s.quads, quads);
-        memcpy(p + points + quads, s.triangles, s.triangleCount * sizeof(RoomQuad));
+        if (s.tight)
+        {
+            looseFaces((RoomQuad*)(p + points), (const TightFace*)s.quads, s.quadCount);
+            looseFaces((RoomQuad*)(p + points + quads), (const TightFace*)s.triangles, s.triangleCount);
+        }
+        else
+        {
+            memcpy(p + points, s.quads, quads);
+            memcpy(p + points + quads, s.triangles, s.triangleCount * sizeof(RoomQuad));
+        }
         addresses(room, s);
         gLeft -= bytes;
 #if defined(HW_LOG) || defined(TICK_REPLAY)

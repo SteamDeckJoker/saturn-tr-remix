@@ -215,7 +215,7 @@ static void quadrantsTurned(uint8_t* dst, const uint8_t* src, uint32_t n)
 
 uint32_t texturesStaged(uint8_t* dst, const TextureUpload &upload)
 {
-    const uint8_t* src = gSet.data + upload.src;
+    const uint8_t* src = upload.src > gSet.tailAt ? gSet.tail + (upload.src - gSet.tailAt) : gSet.data + upload.src;
     uint32_t variant = upload.dst >> UPLOAD_VARIANT;
     uint32_t w = upload.size >> 16, h = upload.size & 0xFFFF;
     uint32_t size = w * h / 2;

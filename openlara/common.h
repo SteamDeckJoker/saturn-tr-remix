@@ -2277,6 +2277,8 @@ enum Version
     VER_TR1_PC
 };
 
+#define PKD_TIGHT   0x53415432  // 'SAT2', a PKD's version: its rooms' faces are in 8 bytes each (renderer/roomstream.h)
+
 struct Level
 {
     uint32 version;
@@ -3425,6 +3427,8 @@ const void* osLoadLevel(LevelID id);
 // (DATA/<level>.MSH) is there, the renderer's tables, and the block the rooms'
 // vertices and faces are copied into as views want them (renderer/roomstream.h).
 void* osHighAlloc(uint32 bytes);
+uint32 osHighLeft();
+void* osCellsAlloc(uint32 bytes);   // for the path searches: there, or from high work RAM
 void* osLowAlloc(uint32 bytes);     // from the low work RAM the level leaves, all of it again for the next
 uint32 osLowLeft();
 const void* osShadeTables(const uint8* &tableOf);     // the level's room shades' tables (tools/planepack.py shade_tables), or none; until the last of high work RAM is taken

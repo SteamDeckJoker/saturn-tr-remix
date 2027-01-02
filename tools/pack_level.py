@@ -133,6 +133,18 @@ ROOM_TABLES = 3     # a room texture's colour tables: full res, half, quarter (s
 TABLE_BYTES = 32
 ROOM_INFO_SIZE = 68 # common.h RoomInfo
 VERTEX_SIZE = 8     # render.h Vertex
+# The expansion's levels (tools/unfinished.py) have up to half as many faces again as any of the game's: a room's are held
+# in 8 bytes each, not 12 (tight_face), which the game opens out as it copies them (renderer/roomstream.cpp)
+TIGHT_LEVELS = {"EGYPT", "CAT", "END", "END2"}
+
+
+def tight_face(flags, *corners):
+    """A room's face in two words (renderer/roomstream.h looseFaces), corners its vertices' numbers."""
+    if flags & ~(0xFFFF | FACE_UNDER_KEPT | FACE_LID) or max(corners) >= 2048:
+        raise ValueError(f"a room's face that isn't held in 8 bytes: flags {flags:x}, corners {corners}")
+    a, b, c, d = corners
+    return struct.pack(">2I", (flags & 0xFFFF) << 16 | bool(flags & FACE_UNDER_KEPT) << 15 | bool(flags & FACE_LID) << 14 |
+                       a << 3 | d >> 8, b << 21 | c << 10 | d & 0xFF)
 
 NODE_FLAG_ROTX, NODE_FLAG_ROTY, NODE_FLAG_ROTZ = 1 << 2, 1 << 3, 1 << 4
 NODE_FLAG_ROTS = NODE_FLAG_ROTX | NODE_FLAG_ROTY | NODE_FLAG_ROTZ
@@ -2724,10 +2736,16 @@ class Packer:
                 flags = (ftype << FACE_TYPE_SHIFT) | self.textures.room(tex, transp)
                 if i in rest and (v0, v1, v2, v3) in under:
                     flags |= FACE_UNDER_KEPT | (FACE_LID if (v0, v1, v2, v3) in lids else 0)
+                if lvl.name in TIGHT_LEVELS:
+                    out.raw(tight_face(flags, v0, v1, v2, v3))
+                    continue
                 out.pack("I4H", flags, v0 * VERTEX_SIZE, v1 * VERTEX_SIZE, v2 * VERTEX_SIZE, v3 * VERTEX_SIZE)
 
             triangles = out.align4()
             for v0, v1, v2, tex in [t for t in room.triangles if t not in dip_triangles] + list(dip_triangles):
+                if lvl.name in TIGHT_LEVELS:
+                    out.raw(tight_face((FACE_TYPE_FT << FACE_TYPE_SHIFT) | self.textures.room(tex, False), v0, v1, v2, 0))
+                    continue
                 out.pack("I4H", (FACE_TYPE_FT << FACE_TYPE_SHIFT) | self.textures.room(tex, False),
                          v0 * VERTEX_SIZE, v1 * VERTEX_SIZE, v2 * VERTEX_SIZE, 0)
 
@@ -3469,7 +3487,7 @@ class Packer:
         self.sfx, offsets = self.sounds.build()
         out.pack(f"{len(offsets)}I", *offsets)
 
-        header = struct.pack(">I14H", 0x53415431,     # 'SAT1'
+        header = struct.pack(">I14H", 0x53415432 if lvl.name in TIGHT_LEVELS else 0x53415431,     # 'SAT2' (common.h), 'SAT1'
             0, len(lvl.rooms), len(lvl.models), len(lvl.mesh_offsets), len(lvl.static_meshes),
             len(lvl.sprite_sequences), len(lvl.sound_sources), len(lvl.boxes), textures_count,
             len(lvl.sprite_textures), len(lvl.items), len(lvl.cameras), len(lvl.camera_frames), len(offsets) // 2)

@@ -732,8 +732,22 @@ def shade_tables(sources):
             steps += [-min(light - PS1_BASE, 15) for light in range(PS1_BASE + 1, LEVELS)]
         table = struct.pack(">B33b15B", rock, *steps, steps[-1], *shade_picks(colours, counts))
         table_of.append(place.setdefault(table, len(place)))
-    if len(place) > 256:
-        raise ValueError(f"{len(place)} tables of room shades: a texture's is a byte")
+    if len(place) > 256:        # a texture's is a byte: the least different of them, by all but the picks, made one
+        print(f"{len(place)} tables of room shades, {len(place) - 256} drawn by the nearest of the others")
+        tables = list(place)
+        steps = np.array([struct.unpack_from(">34b", t) for t in tables], int)
+        gone = {}
+        while len(tables) - len(gone) > 256:
+            left = [i for i in range(len(tables)) if i not in gone]
+            apart = np.abs(steps[left][:, None] - steps[left][None]).sum(2) + 10 ** 6 * np.eye(len(left), dtype=int)
+            i, k = divmod(int(apart.argmin()), len(left))
+            gone[left[max(i, k)]] = left[min(i, k)]
+        number = {i: n for n, i in enumerate(i for i in range(len(tables)) if i not in gone)}
+
+        def kept(i):
+            return kept(gone[i]) if i in gone else number[i]
+        table_of = [kept(i) for i in table_of]
+        place = {tables[i]: n for i, n in number.items()}
     out = struct.pack(">2H", len(table_of), len(place)) + bytes(table_of)
     out += bytes(-len(out) % 4) + b"".join(place)
     out += bytes(-len(out) % 4)

@@ -1513,6 +1513,12 @@ static bool seenAtFloor(uint32 t)
     return false;
 }
 
+// The room texture of a room's face
+static uint32 faceTexture(const void* faces, int32 k)
+{
+    return (level.version == PKD_TIGHT ? ((const render::TightFace*)faces)[k].a >> 16 : ((const RoomQuad*)faces)[k].flags) & 0x3FFF;
+}
+
 // Where a room's brightest vertex has reached the fog's floor (shade 31, one
 // step a 256 units from FOG_MIN), water's caustics lifting it up to 3 steps;
 // no such place for a room with a face that shows there.
@@ -1520,12 +1526,12 @@ LEVEL_START static uint16 roomBlack(const Room &room)
 {
     for (int32 k = 0; k < room.info->quadsCount; k++)
     {
-        if (seenAtFloor(room.data.quads[k].flags & 0x3FFF))
+        if (seenAtFloor(faceTexture(room.data.quads, k)))
             return 0;
     }
     for (int32 k = 0; k < room.info->trianglesCount; k++)
     {
-        if (seenAtFloor(room.data.triangles[k].flags & 0x3FFF))
+        if (seenAtFloor(faceTexture(room.data.triangles, k)))
             return 0;
     }
     int32 brightest = 31 << SHADE_FINE;
@@ -1639,6 +1645,7 @@ static void roomSource(uint32_t i, render::StreamSource &s)
     s.xSectors = info->xSectors;
     s.zSectors = info->zSectors;
     s.pair = room.alternateRoom != NO_ROOM;
+    s.tight = level.version == PKD_TIGHT;
 }
 
 #if defined(HW_LOG) || defined(TICK_REPLAY)
@@ -2310,10 +2317,10 @@ LEVEL_START void renderLevelInit()
     {
         const Room &room = rooms[i];
         for (int32 k = 0; k < room.info->quadsCount; k++) {
-            roomTextures = X_MAX(roomTextures, (room.data.quads[k].flags & 0x3FFF) + 1);
+            roomTextures = X_MAX(roomTextures, faceTexture(room.data.quads, k) + 1);
         }
         for (int32 k = 0; k < room.info->trianglesCount; k++) {
-            roomTextures = X_MAX(roomTextures, (room.data.triangles[k].flags & 0x3FFF) + 1);
+            roomTextures = X_MAX(roomTextures, faceTexture(room.data.triangles, k) + 1);
         }
     }
     crashLog("ROOMTEX", roomTextures);
@@ -2376,7 +2383,10 @@ LEVEL_START void renderLevelInit()
     }
 #endif
     // the rooms' vertices and faces come to high work RAM as views want them
-    render::streamInit((uint8_t*)highAlloc(ROOM_STREAM_BYTES), ROOM_STREAM_BYTES, gGeometry, level.roomsCount, roomSource);
+    // (all that's left of it for the expansion's, whose rooms are up to three times the size of the game's)
+    const uint32 stream = level.version == PKD_TIGHT ? X_MAX(osHighLeft() & ~15, ROOM_STREAM_BYTES) : ROOM_STREAM_BYTES;
+    crashLog("STREAM", stream);
+    render::streamInit((uint8_t*)highAlloc(stream), stream, gGeometry, level.roomsCount, roomSource);
 }
 
 void renderLevelFree()
