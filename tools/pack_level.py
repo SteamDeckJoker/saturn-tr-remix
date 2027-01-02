@@ -53,7 +53,7 @@ holds of the level's object textures what those records' faces read
 
 usage: python tools/pack_level.py <DATA dir> <LEVEL> <out.PKD> [<PSXDATA dir>]
        (also writes <out>.TEX, the texture blob loaded at VRAM_TEX_BASE,
-       <out>.SUB, the full-resolution room textures and their mip levels, <out>.SFX, the sound
+       <out>.SUB, the full-resolution room textures, their mip levels and their shades' tables, <out>.SFX, the sound
        samples, <out>.ITX, the inventory item textures, and <out>.MSH, the
        meshes as the renderer reads them: tools/meshstore.py)
 
@@ -98,6 +98,7 @@ import crystalart  # noqa: E402
 import diet  # noqa: E402
 import facepack  # noqa: E402
 import faceorder  # noqa: E402
+import ringorder  # noqa: E402
 import itemtables  # noqa: E402
 import lightfix  # noqa: E402
 import sfx  # noqa: E402
@@ -908,6 +909,8 @@ def cut_walls(lvl):
 # colour tables and mip levels the parent's, whatever the art passes make of the parent. A strip's texture must
 # leave the game's near split (2x2, then 2x2 again) tiles 8 texels wide, VDP1's least: its full-res width (the cut
 # axis u) at least 32. The quad keeps its number as the first strip; the others go after the room's last quad.
+# A line "room quad u N up" cuts a wall whose top slopes: a new corner off the grid goes to the next step of it above,
+# behind the sloped ceiling or floor that meets the wall there.
 # A line "room quad near" was the farthest corner's order's (the Cistern hall's arch slopes): checked, and left at that.
 FACE_SPLIT_MIN = 32
 
@@ -917,12 +920,12 @@ def face_splits(name):
     for words in level_lines("face_splits", name):
         room, quad, axis = int(words[0]), int(words[1]), words[2]
         if axis == "near" and len(words) == 3:
-            out.append((room, quad, axis, None))
+            out.append((room, quad, axis, None, False))
             continue
         parts = int(words[3])
-        if axis not in ("u", "v") or parts < 2 or len(words) != 4:
-            raise ValueError(f"{name}: face split {words}: 'room quad u|v N', N 2 or more, or 'room quad near'")
-        out.append((room, quad, axis, parts))
+        if axis not in ("u", "v") or parts < 2 or words[4:] not in ([], ["up"]):
+            raise ValueError(f"{name}: face split {words}: 'room quad u|v N [up]', N 2 or more, or 'room quad near'")
+        out.append((room, quad, axis, parts, bool(words[4:])))
     if len({(room, quad) for room, quad, *_ in out}) != len(out):
         raise ValueError(f"{name}: a quad split or marked twice")
     return out
@@ -941,7 +944,7 @@ def split_faces(lvl):
         animated.update(range(first, last + 1))
     derived = {}                # (parent, axis, parts, part) -> texture index
     made = nearest = 0
-    for index, number, axis, parts in splits:
+    for index, number, axis, parts, up in splits:
         room = next(r for r in lvl.rooms if r.index == index)
         fine = getattr(room, "fine", None)
         quad = room.quads[number]
@@ -973,6 +976,8 @@ def split_faces(lvl):
                 return quad[b]
             pa, pb = v[a], v[b]
             pos = tuple(pa[j] + (pb[j] - pa[j]) * k // parts for j in range(3))
+            if up:      # y grows downwards
+                pos = (pos[0], pos[1] & -256, pos[2])
             if any((pb[j] - pa[j]) * k % parts for j in range(3)) or any(c % 256 for c in pos):
                 raise ValueError(f"{lvl.name} room {index} quad {number}: a cut corner off the 256 grid: {pos}")
             for i, rv in enumerate(room.vertices):
@@ -1843,6 +1848,11 @@ def empty_share(pixels):
     return sum((byte >> 4 == 0) + (byte & 15 == 0) for byte in pixels) / (2 * len(pixels))
 
 
+def hue_rows():
+    """Whether the level is packed on hue rows (tools/pack_hue.py), which fade by VDP2 and take no tables of shades."""
+    return "HUE_CURVE" in os.environ
+
+
 def crunch_lab():
     """Whether the room textures take the crunch lab's rework (CRUNCH_LAB=1, read at the call)."""
     return os.environ.get("CRUNCH_LAB") == "1"
@@ -1861,6 +1871,7 @@ class TextureTable:
         self.lvl = lvl
         self.sub = bytearray(whole_textures(lvl))
         self.mips = {}      # (full-res offset, factor) -> a mip level's 4-bit texels (room_art)
+        self.plain = None   # the room textures' sources before room_art's rework (shade_source)
         self.blob = bytearray()
         self.obj_off = self.add_segment(lvl.object_tex_data)
         self.room_off = self.add_segment(b"".join(lvl.room_tex_qtr[self.room_lut(t):self.room_lut(t) + TABLE_BYTES]
@@ -2122,6 +2133,8 @@ class TextureTable:
         its own (own_palette), the tables side by side in the blob. Textures
         sharing texels must share their table. Call after the rooms are
         packed (faces mark textures see-through) and before pack."""
+        if not hue_rows():
+            self.plain = list(self.sources[:len(self.lvl.room_textures)])
         groups = {}
         for i, t in enumerate(self.lvl.room_textures):
             if "derived" not in t:
@@ -2160,8 +2173,39 @@ class TextureTable:
                 continue
             pixels, colors, colr, ends = self.sources[i]
             self.sources[i] = (pixels, tuple(wet(c) for c in colors), colr, ends)
+            if self.plain:
+                pixels, colors = self.plain[i][:2]
+                self.plain[i] = (pixels, tuple(wet(c) for c in colors), colr, ends)
             words = struct.unpack_from(f">{16 * ROOM_TABLES}H", self.blob, colr)
             struct.pack_into(f">{16 * ROOM_TABLES}H", self.blob, colr, *(wet(c) for c in words))
+
+    def shade_source(self, i):
+        """The picture (its 4-bit pixels) and colours room texture i's shades are fitted to: its own, or before
+        room_art's rework, so a level with it fades as the one without and needs no more tables of shades."""
+        return (self.plain or self.sources)[i][:2]
+
+    def shade_adds(self, i, rows):
+        """planepack.rebase_adds of room texture i, its own picture's rows given."""
+        pixels, colors = self.shade_source(i)
+        if self.plain:
+            t = self.lvl.room_textures[i]
+            rows = texart.texels_of(bytes(pixels), t["w"] * 2, t["h"] * 2).tolist()
+        return planepack.rebase_adds(colors, rows, planepack.level_curve(self.lvl.name))
+
+    def shade_tables(self):
+        """The room textures' shades as the game reads them after the .SUB (planepack.shade_tables), or only their
+        length where the light isn't the PlayStation's or the hue rows fade. Call after pack."""
+        off = os.environ.get("PS1_LIGHTING") != "1" or os.environ.get("NO_REBASE") == "1" or hue_rows()
+        sources = []
+        for i, t in enumerate(() if off else self.lvl.room_textures):
+            pixels, colors = self.shade_source(i)
+            if not self.entries[i][4] or pixels is None:
+                sources.append(None)
+                continue
+            counts = np.bincount(texart.texels_of(bytes(pixels), t["w"] * 2, t["h"] * 2).ravel(), minlength=16)
+            sources.append((colors, counts.tolist(), bool(self.entries[i][3] & TEX_ATTR_DARK_ROCK),
+                            planepack.level_curve(self.lvl.name)))
+        return planepack.shade_tables(sources)
 
     def derived_follow(self):
         """Each derived room texture (split_faces) as its parent now stands: its texels cut from the parent's, its
@@ -2457,7 +2501,7 @@ GLASSES_NORMALS = 0.4
 GLASSES_COLOURS = {0x8C83: ((5, 5, 5), (8, 8, 8)), 0x8C49: ((10, 2, 4), (13, 4, 7))}
 
 
-DOOR_EDGE_BUCKETS = 14
+DOOR_EDGE_BUCKETS = 12
 CART_TOP_BUCKETS = 6            # no more than types.h OT_MESH_LEAD
 
 
@@ -3771,8 +3815,22 @@ def ring_meshes(lvl):
     return mine - others
 
 
+def ring_orders(lvl, meshes):
+    """The orders the faces of the inventory's items are drawn in (ringorder.section)."""
+    names = {t: n for n, t in ITEM.items() if n.startswith("INV_") and n not in ringorder.NEVER}
+    items = [(m["type"], meshes[m["start"]:m["start"] + m["count"]]) for m in lvl.models if m["type"] in names]
+    if not items:
+        return b""
+    out, without = ringorder.section(items)
+    if without:
+        raise ValueError(f"{lvl.name}: no order in tools/ringorder.txt for {', '.join(names[t] for t in without)}: "
+                         "python -I tools/ringorder.py")
+    print(f"{lvl.name}: {len(out)} bytes of orders for {len(items)} items of the inventory's")
+    return out
+
+
 def mesh_store(data, records, crystal=None, far=(), dry=None, mips=(), plants=(), reach=(), view=b"", ring=(),
-               doors=(), nudges=None):
+               doors=(), nudges=None, orders=b""):
     """The packed level's meshes as the renderer reads them (meshstore.py):
     records, each level mesh's in order (Packer.mesh_records), each different
     one once, with the level's mesh indices to them; crystal: what makes the
@@ -3787,7 +3845,8 @@ def mesh_store(data, records, crystal=None, far=(), dry=None, mips=(), plants=()
     MeshPlant: a count and a pad, then each one's); reach: the statics reaching through a portal of their room
     (Packer.reach: room << 8 | index and the room beyond, a count first) and the doors that do (doors_reach_out, their
     count second, their pairs after); view: viewfaces.section's; ring: ring_meshes',
-    whose records go last unless something else draws them too; nudges: Packer.nudges."""
+    whose records go last unless something else draws them too; nudges: Packer.nudges; orders:
+    ring_orders'."""
     counts = struct.unpack_from(">I14H", data, 0)[1:]
     offsets = struct.unpack_from(">35I", data, 32)
     place = {}
@@ -3817,7 +3876,7 @@ def mesh_store(data, records, crystal=None, far=(), dry=None, mips=(), plants=()
     alone = {index[i] for i in ring} - drawn
     return meshstore.build(list(place), index, textures, palette, TEXTURE_PMOD,
                            crystal(index, data) if crystal else b"", bodies, by_record, panels, small, out, view,
-                           alone, nudges)
+                           alone, nudges, orders)
 
 
 def write_mesh_record(out, name, center, radius, vertices, normals, intensities, quads, tris, cards=(), back=0,
@@ -4079,7 +4138,7 @@ def main():
     sub_path = os.path.splitext(out_path)[0] + ".SUB"
     detail = packer.textures.detail_set()
     with trsat.write_new(sub_path) as f:
-        f.write(detail)
+        f.write(detail + packer.textures.shade_tables())
     spare = vram_check(name, len(packer.textures.blob), len(detail), len(lvl.item_tex_data))
     sfx_path = os.path.splitext(out_path)[0] + ".SFX"
     with trsat.write_new(sfx_path) as f:
@@ -4091,7 +4150,8 @@ def main():
     for row in report or ():
         print("waterline: %s joint %d, mesh %d: %d points, %d above the water, %d that cross it" % row)
     store = mesh_store(data, packer.records, packer.crystal_section, packer.far, dry, packer.mips, packer.plants,
-                       packer.reach, packer.view_faces, ring_meshes(lvl), doors_reach_out(lvl), packer.nudges)
+                       packer.reach, packer.view_faces, ring_meshes(lvl), doors_reach_out(lvl), packer.nudges,
+                       ring_orders(lvl, packer.meshes))
     with trsat.write_new(os.path.splitext(out_path)[0] + ".MSH") as f:
         f.write(store)
     print(f"{name}: {len(data)} bytes -> {out_path}, {len(packer.textures.blob)} bytes -> {tex_path}, "

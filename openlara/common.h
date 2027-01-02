@@ -1788,10 +1788,16 @@ struct ExtraInfoEnemy
 };
 
 #define ENEMIES_EXTRA_BYTES (((MAX_ENEMIES * sizeof(ExtraInfoEnemy)) + 15) & ~15u)
-#define LOW_RAM_TOP         (0x00300000 - 256)  // the trace's header above (saturn/trace.cpp)
+#define LOW_CODE_BYTES      0x800               // saturn.ld LWCODE
+#ifdef FMV_PS1
+#define VIDEO_CODE_BYTES    0x2E00              // the video player's code while none plays (saturn/fmv.cpp)
+#else
+#define VIDEO_CODE_BYTES    0
+#endif
+#define LOW_RAM_TOP         (0x00300000 - 256 - LOW_CODE_BYTES - VIDEO_CODE_BYTES)  // the trace's header above (saturn/trace.cpp)
 
-// Low work RAM from the top down: the trace's header, the creatures' AI
-// slots, the saved game's file (SAVE_AREA_ADDR: written as the game saves,
+// Low work RAM from the top down: the trace's header, the code seldom run
+// (saturn.ld .lowcode), the video player's code, the creatures' AI slots, the saved game's file (SAVE_AREA_ADDR: written as the game saves,
 // read as it loads, kept through the level's load between; a demo's input
 // while one plays), then what the level's pack and texture set leave
 // (osLowAlloc), up to LOW_LEVEL_TOP. The save library's own 24 KB are
@@ -3419,6 +3425,7 @@ const void* osLoadLevel(LevelID id);
 void* osHighAlloc(uint32 bytes);
 void* osLowAlloc(uint32 bytes);     // from the low work RAM the level leaves, all of it again for the next
 uint32 osLowLeft();
+const void* osShadeTables(const uint8* &tableOf);     // the level's room shades' tables (tools/planepack.py shade_tables), or none; until the last of high work RAM is taken
 extern Sector* dynSectors;          // the rooms' changeable sectors (Room::modify), in low work RAM
 extern Nav::Cell* gLaraNavCells;
 extern int32 dynSectorsCount;
